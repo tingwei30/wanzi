@@ -31,12 +31,13 @@ const wd=d=>new Date(d+'T00:00:00Z').getUTCDay();
 const dNice=d=>{const [y,m,x]=d.split('-');return +m+' 月 '+ +x+' 日'};
 // 存档
 const KEY='wz1';
-const S0=()=>({v:1,ok:0,snd:1,big:0,coin:1000,gift:'',picks:[],bets:[],q:null,slip:[],ops:['M','K','T'],mk:[],last:null});
+const S0=()=>({v:1,ok:0,snd:1,big:0,coin:1000,gift:'',picks:[],bets:[],q:null,slip:[],ops:['M','K','T'],day:'',mk:[],last:null});
 let S=S0();
 const okLine=l=>l&&/^\d{3,4}$/.test(l.n)?{n:l.n,b:+l.b||0,s:+l.s||0,a:+l.a||0,c:+l.c||0,box:['B','I'].includes(l.box)?l.box:'',o:/^[MKTSG]{1,5}$/.test(l.o||'')?l.o:''}:null;
 function load(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.v===1&&typeof o.coin==='number'&&Array.isArray(o.picks)&&Array.isArray(o.bets))S=Object.assign(S0(),o)}catch(e){}
   S.picks=S.picks.filter(t=>t&&Array.isArray(t.lines)&&t.dates&&Array.isArray(t.ops)&&t.lines.every(okLine));S.picks.forEach(t=>t.lines=t.lines.map(okLine));
   S.slip=(Array.isArray(S.slip)?S.slip:[]).map(okLine).filter(Boolean);if(!Array.isArray(S.mk))S.mk=[];
+  if(!(S.day==='w'||Array.isArray(S.day)&&S.day.length&&S.day.every(d=>/^\d{4}-\d\d-\d\d$/.test(d))))S.day='';
   if(!Array.isArray(S.ops)||!S.ops.length)S.ops=['M','K','T'];S.slip.forEach(l=>l.o=l.o||S.ops.join(''));if(!S.last||!Array.isArray(S.last.r)||!S.last.r.length)S.last=null;S.coin=Math.max(0,Math.min(1e12,Math.floor(S.coin)||0))}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 // 每天送 1,000 金币（照马来西亚的日期）
@@ -53,8 +54,15 @@ const drawAt=(d,op)=>Date.parse(d+'T00:00:00Z')-MY+drawMin(op)*6e4;
 // 某一家下一次开彩：{d,at,close,w}
 function nextDraw(t,op,special){
   for(let i=0;i<10;i++){const d=ymd(t+i*864e5),w=wd(d),at=drawAt(d,op);
-    if((DAILY[op]||w===0||w===3||w===6||(op!=='S'&&(special||[]).includes(d)))&&at-CLOSE_MIN*6e4>t)return {d,at,close:at-CLOSE_MIN*6e4,w}}
+    if(drawDay(d,op,special)&&at-CLOSE_MIN*6e4>t)return {d,at,close:at-CLOSE_MIN*6e4,w}}
 }
+// 七天里面，这一家还可以买的是哪几天：平常 3 天（三、六、日），有特别开彩就 4 天；豪龙 7 天
+const drawDay=(d,op,special)=>{const w=wd(d);return !!(DAILY[op]||w===0||w===3||w===6||(op!=='S'&&(special||[]).includes(d)))};
+const closeAt=(d,op)=>drawAt(d,op)-CLOSE_MIN*6e4;
+function weekOf(t,op,special){const out=[];for(let i=0;i<8;i++){const d=ymd(t+i*864e5),c=closeAt(d,op);if(c>t&&c<=t+7*864e5&&drawDay(d,op,special))out.push(d)}return out}
+// 一张票买了哪一家、哪一天：dates 里一天就写日子，几天就写一排。k 是记成绩用的名字
+const legs=tk=>tk.ops.flatMap(op=>{const d=tk.dates[op];return Array.isArray(d)?d.map(x=>({op,d:x,k:op+x})):[{op,d,k:op}]});
+const legN=(tk,op)=>Array.isArray(tk.dates[op])?tk.dates[op].length:tk.ops.includes(op)?1:0;
 // 赔率（每 1 金币；大、小跟官方公布的一样）
 const RATE={B:{1:2500,2:1000,3:500,S:180,C:60},S:{1:3500,2:2000,3:1000}};
 // 三个字：A 只看头奖后面三个字，C 看头奖、二奖、三奖后面三个字（赔率照 站主 给的表）
@@ -199,7 +207,7 @@ function coins(n=70,on){if(CALM())return;const W=innerWidth,H=innerHeight,D=Math
     for(const p of A){p.vy+=1150*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=p.w*dt;if(bx&&p.vy>0&&p.x>bx.left-6&&p.x<bx.right+6&&p.y>bx.top-9&&p.y<bx.top+26){p.y=bx.top-9;p.vy*=-(.3+Math.random()*.25);p.vx+=(p.x-(bx.left+bx.width/2))*1.5+(Math.random()-.5)*90;p.h=(p.h||0)+1}if(p.y>H-14&&!p.b&&p.vy>0){p.b=1;p.vy*=-.34;p.vx*=1.5}if(p.y<H+60)live++;const k=SP[((Math.floor(p.a)%K)+K)%K],z=k.width*p.s;g.drawImage(k,p.x-z/2,p.y-z/2,z,z)}
     if(live&&t-t0<5200&&c.isConnected)requestAnimationFrame(f);else c.remove()})(t0)}
 const VIEWS={};let curView='',curSub='';
-function go(){const [t,sub]=(location.hash||'#home').slice(1).split('/'),id=VIEWS[t]?t:'home';curView=id;curSub=sub||'';keyHandler=null;
+function go(){if(/^#d\//.test(location.hash))readShared();const [t,sub]=(location.hash||'#home').slice(1).split('/'),id=VIEWS[t]?t:'home';curView=id;curSub=sub||'';keyHandler=null;
   $$('.tabs a').forEach(a=>{a.classList.toggle('on',a.dataset.t===id);a.dataset.t===id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
   $$('.toast').forEach(t=>t.remove());while(sheets.length&&!sheets[sheets.length-1].lock)sheets[sheets.length-1].close();
   const v=V();v.textContent='';v.className='scr v-'+id;VIEWS[id](v);scrollTo(0,0);SNOW.scan()}
@@ -276,7 +284,7 @@ const ic=p=>h('span.i',{html:'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'<
 const IC={prev:'<path d="M15 5l-7 7 7 7"/>',next:'<path d="M9 5l7 7-7 7"/>',cal:'<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10.5h16M8.5 3v4M15.5 3v4"/>',find:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.6-4.6"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',tk:'<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M10 10v4M14 10v4"/>',rate:'<path d="M5 19 19 5"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>',again:'<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V8h-4.5"/>'};
 // 自己的票在这一期中了哪几个号码 → 成绩卡上圈出来
 function marks(dr){const m=new Set();if(chk&&hit(chk,dr))m.add(chk);
-  for(const tk of S.picks)if(tk.ops.includes(dr.op)&&tk.dates[dr.op]===dr.d)for(const l of tk.lines)if(inOp(l,dr.op))winOf(l,dr).hits.forEach(x=>m.add(x.n));return m}
+  for(const tk of S.picks)if(legs(tk).some(g=>g.op===dr.op&&g.d===dr.d))for(const l of tk.lines)if(inOp(l,dr.op))winOf(l,dr).hits.forEach(x=>m.add(x.n));return m}
 // 一眼看完：五家的头二三奖放在一张小表，按一行就滑到那一家
 const glance=L=>h('section.gl',[h('div.glh',[h('span',homeDay?dNice(homeDay):'一眼看完'),h('i','头奖'),h('i','二奖'),h('i','三奖')])].concat(L.map(dr=>{const m=marks(dr);return h('button.'+dr.op,{type:'button','aria-label':opName(dr.op)+' 头奖 '+dr.p[0]+'，看全部',onclick:()=>{sfx.tap();const e=$('.rc.'+dr.op);e&&scrollTo({top:e.getBoundingClientRect().top+scrollY-($('.top').offsetHeight+14),behavior:CALM()?'auto':'smooth'})}},[h('span',[lg(dr.op,'xs'),homeDay?h('em',opName(dr.op)):h('em'+(dr.d===ymd(now())?'.on':''),dr.d===ymd(now())?'今晚':'周'+WD[wd(dr.d)].slice(2))]),...dr.p.map((n,i)=>h('b'+(i?'':'.p1')+(m.has(n)?'.hitn':''),n))])})));
 // 看最新成绩的时候，今天有开的那几家标清楚：今晚开的，还是上一期的
@@ -301,12 +309,15 @@ function askNum(title,cb){let s='',done=0;const sl=h('div'),upd=()=>{sl.textCont
   const close=sheet([h('h2',title),sl,numPad(()=>s,set),h('p.demo.kb','电脑上可以直接按键盘的数字')],{key:e=>{if(/^\d$/.test(e.key)){set((s+e.key).slice(0,4));sfx.key()}else if(e.key==='Backspace'){set(s.slice(0,-1));sfx.fn()}else return;e.preventDefault()}});upd()}
 // 日历：有开彩的日子点着各家的颜色
 // 今天的截止了、成绩还没到的那几家
-const opensOn=(op,d)=>{const w=wd(d);return DAILY[op]||w===0||w===3||w===6||(op!=='S'&&(DATA().special||[]).includes(d))};
+const opensOn=(op,d)=>drawDay(d,op,DATA().special);
 const openNow=()=>{const t=now(),d=ymd(t);return OPS.map(o=>o[0]).filter(op=>opensOn(op,d)&&t>=drawAt(d,op)-CLOSE_MIN*6e4&&!full(drawOf(d,op)))};
 // 有新成绩就换上：开彩那段时间每分钟看一次，平时十分钟一次
+// 放在别的网址（ENS）的那一份不会每期重放，新成绩去普通网址拿；拿不到就用自己带着的
+const DU=/(^|\.)github\.io$|^127\.0\.0\.1$|^localhost$/.test(location.hostname)?'./data/latest.js':'https://tingwei30.github.io/wanzi/data/latest.js';
 let ndT=Date.now();
-async function newData(f){const t=Date.now();if(!f&&t-ndT<(openNow().length?55e3:6e5))return;ndT=t;try{const r=await fetch('./data/latest.js?'+t,{cache:'no-store'});if(!r.ok)return;const s=await r.text(),o=JSON.parse(s.slice(s.indexOf('{'),s.lastIndexOf('}')+1));if(!Array.isArray(o.draws)||o.draws.length<20||JSON.stringify(o)===JSON.stringify(DATA()))return;window.WZ_DATA=o;settle();if(!sheets.length&&(curView==='home'||curView==='stat'))redraw();await mkSettle();showNext()}catch(e){}}
+async function newData(f){const t=Date.now();if(!f&&t-ndT<(openNow().length?55e3:6e5))return;ndT=t;try{const r=await fetch(DU+'?'+t,{cache:'no-store'});if(!r.ok)return;const s=await r.text(),o=JSON.parse(s.slice(s.indexOf('{'),s.lastIndexOf('}')+1));if(!Array.isArray(o.draws)||o.draws.length<20||JSON.stringify(o)===JSON.stringify(DATA()))return;window.WZ_DATA=o;settle();if(!sheets.length&&(curView==='home'||curView==='stat'))redraw();await mkSettle();showNext()}catch(e){}}
 setInterval(()=>{if(!document.hidden)newData()},2e4);
+if(DU[0]!=='.')setTimeout(()=>newData(1),600);
 function calSheet(){const D=DATA().draws,by={};D.forEach(x=>(by[x.d]=by[x.d]||[]).push(x.op));const all=days(),lo=(all[all.length-1]||ymd(now())).slice(0,7),hi=(all[0]||ymd(now())).slice(0,7);let ym=(homeDay||all[0]||ymd(now())).slice(0,7);
   const box=h('div.cal'),mv=n=>{const [y,m]=ym.split('-').map(Number),t=new Date(Date.UTC(y,m-1+n,1));ym=t.toISOString().slice(0,7);sfx.tap();draw()};
   const draw=()=>{const [y,m]=ym.split('-').map(Number),f=new Date(Date.UTC(y,m-1,1)).getUTCDay(),n=new Date(Date.UTC(y,m,0)).getUTCDate();box.textContent='';
@@ -426,17 +437,27 @@ const slip=()=>S.slip,selOps=()=>S.ops.join(''),nowOps=()=>pk.i<0?selOps():pk.o;
 const boxK=n=>n.length>=3?perms(n).length:0;
 const can=(f,n=pk.n)=>n.length!==3||(f!=='b'&&f!=='s');            // 三个字只能买 A、C
 const fit=p=>({n:p.n,b:can('b',p.n)?p.b:0,s:can('s',p.n)?p.s:0,a:p.a,c:p.c,box:boxK(p.n)>1&&(p.box!=='I'||p.n.length===4)?p.box:'',o:p.o});
-const lineNow=()=>fit({...pk,o:nowOps()}),good=l=>l.n.length>=3&&amts(l)>0,rowCost=l=>lineCost(l)*l.o.length;
+const lineNow=()=>fit({...pk,o:nowOps()}),good=l=>l.n.length>=3&&amts(l)>0,rowCost=(l,D=dayMap())=>lineCost(l)*[...l.o].reduce((a,o)=>a+(D[o]||[]).length,0);
 const live=()=>{const l=lineNow(),L=slip().slice();if(good(l))pk.i<0?L.push(l):L[pk.i]=l;return L};   // 连正在写的那行一起算
-const slipTotal=(L=live())=>L.reduce((a,l)=>a+rowCost(l),0);
+const slipTotal=(L=live(),D=dayMap(opsNow(L)))=>L.reduce((a,l)=>a+rowCost(l,D),0);
 const boxName=l=>l.box==='B'?'套'+perms(l.n).length:l.box==='I'?'iBox':'';
 const opsIn=L=>OPS.map(o=>o[0]).filter(o=>L.some(l=>l.o.includes(o)));
 const dateOf=op=>nextDraw(now(),op,DATA().special);
-const datesFor=ops=>Object.fromEntries(ops.map(op=>[op,dateOf(op).d]));
+// —— 买哪几天 —— S.day：'' 每家的下一期；'w' 整个礼拜；或者自己选的日子 ['2026-12-27',…]
+const SPD=()=>DATA().special||[],sameL=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+const opsNow=(L=live())=>L.length?opsIn(L):[...nowOps()];
+const weekSet=ops=>{const m=ops.filter(o=>!DAILY[o]);const a=[...new Set((m.length?m:ops).flatMap(o=>weekOf(now(),o,SPD())))].sort(),e=ymd(Date.parse(a[0])+7*864e5);return a.filter(d=>d<e)};      // 有别家的时候，豪龙跟着别家开的那几天。从第一天算七天，最多 4 天
+const nextMap=ops=>Object.fromEntries(ops.map(o=>[o,[dateOf(o).d]]));
+// 每一家买哪几天：{M:['2026-12-27',…],…}。选的日子全部截止了，就回到下一期
+function dayMap(ops=opsNow()){if(!S.day)return nextMap(ops);const t=now(),W=weekSet(ops),D=Object.fromEntries(ops.map(o=>[o,S.day==='w'?weekOf(t,o,SPD()).filter(d=>W.includes(d)):S.day.filter(d=>drawDay(d,o,SPD())&&closeAt(d,o)>t)]));
+  if(ops.some(o=>D[o].length))return D;S.day='';return nextMap(ops)}
+const daysIn=D=>[...new Set(Object.values(D).flat())].sort();
+const manyD=G=>G.length+' 天'+(G.length<5?'：'+G.map(g=>wk1(g.d)).join(' '):'');      // 4 天：日 二 三 六
+const wk1=d=>WD[wd(d)].slice(2),dm=d=>+d.slice(8)+'/'+ +d.slice(5,7);
 const dWk=d=>dNice(d).replace(/ /g,'\u00a0')+'（'+WD[wd(d)].slice(2)+'）';
-const byDate=(ops,dates)=>{const g={};ops.forEach(op=>(g[dates[op]]=g[dates[op]]||[]).push(op));return Object.keys(g).sort().map(d=>({d,ops:g[d]}))};
+const byDate=G=>{const g={};G.forEach(x=>(g[x.d]=g[x.d]||[]).push(x.op));return Object.keys(g).sort().map(d=>({d,ops:g[d]}))};      // G：legs(票)
 // 这张单几时开。每家下一期可能不同天
-const whenTxt=ops=>{const t=ymd(now()),G=byDate(ops,datesFor(ops));if(G.length===1)return G[0].d===t?'今晚开彩':dWk(G[0].d)+'开';
+const whenTxt=D=>{const t=ymd(now()),G=byDate(legs({ops:Object.keys(D),dates:D}));if(S.day&&G.length>1)return '买 '+manyD(G);if(G.length===1)return G[0].d===t?'今晚开彩':dWk(G[0].d)+'开';
   return G.length>2&&innerWidth<380?'分 '+G.length+' 天开，票上有写':G.map(g=>g.ops.join('')+' '+(g.d===t?'今晚':+g.d.slice(8)+'/'+ +g.d.slice(5,7))).join(' · ')};
 const short=v=>v<1e4?fmt(v):(v/1e4).toFixed(1).replace(/\.0$/,'')+'万';
 // —— 液晶数字：七段，没亮的也看得到一点影子，像计算机 ——
@@ -444,7 +465,7 @@ const SG=(()=>{const H=y=>`M1.9 ${y}l1.1-1.1h6l1.1 1.1-1.1 1.1h-6z`,W=(x,y)=>`M$
 const SON={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcdfg','_':'d'};
 const seg7=ch=>`<svg viewBox="-1.4 0 14.4 21" class="sg${ch==='_'?' cur':''}" aria-hidden="true"><g transform="translate(.9 0) skewX(-4)">${Object.keys(SG).map(k=>`<path d="${SG[k]}"${(SON[ch]||'').includes(k)?' class="l"':''}/>`).join('')}</g></svg>`;
 const lcdNum=(s,len,right,cur)=>{let a=[...s];if(cur&&a.length<len)a=right?(a.length?a:['_']):a.concat('_');while(a.length<len)right?a.unshift(' '):a.push(' ');return a.map(seg7).join('')};
-const HINT={n:()=>auto?'打号码就自动照抄，按「同上」停':pk.n.length===3?'三个字买 A、C；四个字才有大、小':S.last&&!pk.n&&!amts(pk)&&pk.i<0?'打号码，按「同上」就照抄':'打 4 个字，或打 3 个字买 A、C',
+const HINT={n:()=>auto?'打号码就自动照抄，按「同上」停':slip().length>1&&!pk.n&&!amts(pk)&&pk.i<0&&!S.day&&!S.picks.some(t=>dayN(t)>1)?'要买整个礼拜，按上面的「哪天」':pk.n.length===3?'三个字买 A、C；四个字才有大、小':S.last&&!pk.n&&!amts(pk)&&pk.i<0?'打号码，按「同上」就照抄':'打 4 个字，或打 3 个字买 A、C',
   b:()=>'大：23 个奖都赔，头奖 1 赔 2,500',s:()=>'小：只赔头二三奖，头奖 1 赔 3,500',
   a:()=>'A：头奖后面三个字'+(pk.n.length>2?' '+tail(pk.n):'')+'，1 赔 800',c:()=>'C：头二三奖后三个字，1 赔 266.66'};
 // —— 液晶下面那行字：讲话、提醒，有时候带一个「全部改」 ——
@@ -508,8 +529,22 @@ function same(){if(busy)return;
   const P=like(pk.n),R=P.map(fit).filter(amts);if(!R.length){bad('上一个没写 A、C，不能照抄','a');return}
   if(slip().length+R.length>MAXLINE){bad('一张单最多 '+MAXLINE+' 行，先打票');return}
   slip().push(...R);S.last={sel:selOps(),len:pk.n.length===3&&!P.some(r=>r.b||r.s)?3:4,r:P.map(({b,s,a,c,box,o})=>({b,s,a,c,box,o}))};save();pk=PK0();sfx.add();buzz(16);shakeSnow('.mc',.22);lcdUI();tabUI(R.length)}
-function writeAgain(tk){S.slip=S.slip.concat(tk.lines.map(l=>({...l,o:l.o||tk.ops.join('')}))).slice(0,MAXLINE);S.ops=[...S.slip[S.slip.length-1].o];pk=PK0();draft=null;learn();save();sfx.add();sayNext='照这张票写好了，看过再打票';if(curView==='pick'&&!curSub)redraw();else location.hash='#pick'}
+function writeAgain(tk){S.slip=S.slip.concat(tk.lines.map(l=>({...l,o:l.o||tk.ops.join('')}))).slice(0,MAXLINE);S.ops=[...S.slip[S.slip.length-1].o];S.day=tk.w?'w':'';pk=PK0();draft=null;learn();save();sfx.add();sayNext='照这张票写好了，看过再打票';if(curView==='pick'&&!curSub)redraw();else location.hash='#pick'}
 const lastTk=()=>S.picks[S.picks.length-1];
+// —— 日历键：买哪几天 ——
+function dayUI(D){const ds=daysIn(D),n=S.day?ds.length:1,t=ymd(now()),d=ds[0];ui.dk.classList.toggle('on',n>1);ui.dkb.textContent=n>1?n+' 天':d===t?'今晚':'周'+wk1(d);ui.dks.textContent=n>1?ds.slice(0,4).map(wk1).join('')+(n>4?'…':''):dm(d);
+  ui.dk.setAttribute('aria-label','买哪几天，现在'+(n>1?'买 '+n+' 天：'+ds.map(x=>WD[wd(x)]).join('、'):d===t?'买今晚':'买'+WD[wd(d)]))}
+// 选了几天：跟整个礼拜一样就记 'w'，跟下一期一样就清掉
+function setDays(a,ops){a=[...a].sort();S.day=!a.length||sameL(a,daysIn(nextMap(ops)))?'':sameL(a,weekSet(ops))?'w':a;save()}
+function setWeek(){if(busy)return;const ops=opsNow();S.day=S.day==='w'?'':'w';save();sfx.led(4,!!S.day);buzz(8);lcdUI();tabUI();say(S.day?'整个礼拜买 '+daysIn(dayMap(ops)).length+' 天':'只买下一期')}
+function daySheet(){if(busy)return;sfx.tap();const box=h('div.dyb');
+  const draw=()=>{const L=live(),ops=opsNow(L),t=now(),W=weekSet(ops),D=dayMap(ops),on=daysIn(D),all=sameL(on,W),A=[...new Set(W.concat(daysIn(nextMap(ops))))].sort(),sp=SPD(),tot=slipTotal(L,D),
+      set=(a,i,v)=>{setDays(a,ops);sfx.led(i,v);buzz(8);draw();lcdUI();tabUI()};
+    box.replaceChildren(h('button.dwk'+(all?'.on':''),{type:'button','aria-pressed':all?'true':'false',onclick:()=>set(all?[]:W,4,!all)},[h('i.dck'),h('b','整个礼拜'),h('span',W.length+' 天都买')]),
+      h('ul.dyl'+(A.length>5?'.g2':''),A.map((d,i)=>{const v=on.includes(d);return h('li',h('button.dy'+(v?'.on':''),{type:'button','aria-pressed':v?'true':'false',onclick:()=>{if(v&&on.length===1){sfx.err();buzz([20,40,20]);toast('至少买一天');return}set(v?on.filter(x=>x!==d):on.concat(d),i%5,!v)}},
+        [h('i.dck'),h('span.dnm',[h('b',d===ymd(t)?'今晚':WD[wd(d)]),h('small',[dm(d),sp.includes(d)&&!DAILY[ops.join('')]?h('em','特别开彩'):null])]),h('span.dbs',ops.filter(o=>drawDay(d,o,sp)&&closeAt(d,o)>t).map(o=>badge(o,1)))]))})),
+      h('p.dyt',L.length?['买 '+on.length+' 天，一共 ',h('b',fmt(tot)),' 金币']:['买 '+on.length+' 天'+(on.length>1?'，价钱乘 '+on.length:'')]),...(no=>no.length?[h('p.dim',no.map(opName).join('、')+'那天没有开，不算钱')]:[])(L.length?ops.filter(o=>!D[o].length):[]))};
+  draw();const close=sheet([h('h2','买哪几天？'),box,h('button.btn.pri.wide',{type:'button',onclick:()=>{sfx.tap();close()}},'好了')],{cls:'dys',key:e=>{if(e.key==='Enter'){close();e.preventDefault()}}})}
 // —— 画面 ——
 // 正在写的那行、下面的话、几颗键的灯
 function lcdUI(){if(!ui)return;clearTimeout(sayT);const l=lineNow(),o=nowOps(),ed=pk.i>=0;
@@ -517,7 +552,7 @@ function lcdUI(){if(!ui)return;clearTimeout(sayT);const l=lineNow(),o=nowOps(),e
   FS.forEach(f=>{const e=ui.f[f],on=pk.f===f,ok=can(f);e.classList.toggle('on',on);e.classList.toggle('na',!ok);e.setAttribute('aria-pressed',on?'true':'false');
     const val=f==='n'?pk.n:ok&&pk[f]?String(pk[f]):'';e.setAttribute('aria-label',FN[f]+' '+(val||'空'));e.lastChild.innerHTML=lcdNum(val,f==='n'?4:3,f!=='n',on&&(f==='n'?!pk.fresh||!pk.n:!val))});
   const tg=pk.box&&(l.box||!pk.n)?pk.box:'';ui.tg.textContent=tg==='B'?'套':tg==='I'?'iBox':'';ui.f.n.classList.toggle('t',!!tg);
-  const c=good(l)?rowCost(l):0;ui.ct.textContent=c?short(c):'';
+  const L=live(),D=dayMap(opsNow(L)),c=good(l)?rowCost(l,D):0;ui.ct.textContent=c?short(c):'';dayUI(D);
   ui.act=null;ui.lh.classList.remove('er');ui.hint.textContent=HINT[pk.f]();ui.bx.textContent=l.box==='B'?'套 ×'+boxK(pk.n):'赔率';ui.bx.className=l.box==='B'?'bx':'';
   [['box','B'],['ibox','I']].forEach(([k,t])=>{const e=ui.keys[k],on=pk.box===t;e.classList.toggle('lit',on);e.setAttribute('aria-pressed',on?'true':'false')});
   OPS.forEach(x=>{const on=o.includes(x[0]),e=ui.op[x[0]];e.classList.toggle('on',on);e.setAttribute('aria-pressed',on?'true':'false')});
@@ -526,7 +561,7 @@ function lcdUI(){if(!ui)return;clearTimeout(sayT);const l=lineNow(),o=nowOps(),e
   const bit=(r,F)=>F.filter(f=>r[f]).map(f=>h('i',FN[f]+r[f])),row=r=>{const t=r.box==='B'?'套':r.box==='I'?'iBox':'';const P=bit(r,['b','s']),Q=bit(r,['a','c']);return (!t?[P,Q]:P.length+Q.length<3?[[h('i',t),...P,...Q]]:[[h('i',t),...P],Q]).filter(g=>g.length)},G=R.map(row),Z=G.slice(1).flat();      // 最多三行，键不会撑大
   ui.samec.replaceChildren(...(ed?[h('span',h('i',pk.i>0?'抄上面那行':'上面没有'))]:R.length?G[0].concat(G[0].length+Z.length<4?Z:[[h('i','还有 '+(R.length-1)+' 行')]]).map(g=>h('span',g)):[h('span',h('i',S.last?'没有 A、C':'先写一行'))]));
   ui.keys.add.classList.toggle('rdy',c>0);ui.addt.textContent=ed?'好了':'下一行';ui.addc.textContent=c?'这行 '+short(c):'写好就按';
-  const L=live(),t=slipTotal(L);ui.tn.textContent=L.length?L.length+' 行':'';ui.td.textContent=whenTxt(L.length?opsIn(L):[...o]);ui.tt.textContent=fmt(t);ui.pr.disabled=!L.length&&!pk.n;ui.pr.classList.toggle('rdy',!!L.length)}
+  const t=slipTotal(L,D);ui.tn.textContent=L.length?L.length+' 行':'';ui.td.textContent=whenTxt(D);ui.tt.textContent=fmt(t);ui.pr.disabled=!L.length&&!pk.n;ui.pr.classList.toggle('rdy',!!L.length)}
 // 行高照屏幕分，刚刚好放满几行，不会切掉半行
 function fitRows(){if(!ui||!ui.g.isConnected)return;const a=ui.g.clientHeight;if(a<60)return;ui.g.style.setProperty('--rh',a/Math.max(2,Math.floor(a/40))+'px');upHint()}
 const upHint=()=>ui&&ui.g.classList.toggle('up',ui.g.scrollTop>4);
@@ -535,8 +570,8 @@ function showNow(){if(pk.i<0)ui.g.scrollTop=ui.g.scrollHeight;else{const t=ui.no
 // 五家写成 MKT / SG 两行，不会剩一个字母
 const ltr=o=>o.length>4?[o.slice(0,3),h('wbr'),o.slice(3)]:[o];
 // 整张表。nw：刚加了几行，闪一下
-function tabUI(nw){if(!ui)return;const L=slip(),row=(l,i)=>h('button.rw'+(nw&&i>=L.length-nw?'.nw':''),{type:'button','aria-label':'改 '+(l.box?boxName(l)+' ':'')+l.n,onpointerdown:md,onclick:e=>{const c=e.target.closest('[data-f]');goRow(i,c?c.dataset.f:'n')}},
-    [h('i.o',ltr(l.o)),h('b',{'data-f':'n'},[l.box?h('u',l.box==='B'?'套':'iBox'):null,l.n]),...AM.map(f=>h('span'+(l[f]?'':'.z'),{'data-f':f},l[f]?String(l[f]):'·')),h('em',short(rowCost(l)))]);
+function tabUI(nw){if(!ui)return;const L=slip(),D=dayMap(),row=(l,i)=>h('button.rw'+(nw&&i>=L.length-nw?'.nw':''),{type:'button','aria-label':'改 '+(l.box?boxName(l)+' ':'')+l.n,onpointerdown:md,onclick:e=>{const c=e.target.closest('[data-f]');goRow(i,c?c.dataset.f:'n')}},
+    [h('i.o',ltr(l.o)),h('b',{'data-f':'n'},[l.box?h('u',l.box==='B'?'套':'iBox'):null,l.n]),...AM.map(f=>h('span'+(l[f]?'':'.z'),{'data-f':f},l[f]?String(l[f]):'·')),h('em',short(rowCost(l,D)))]);
   const A=L.map((l,i)=>i===pk.i?ui.now:row(l,i));if(pk.i<0)A.push(ui.now);else A.push(h('button.rw.plus',{type:'button',onclick:goNew},draft?'继续写 '+(draft.n||'新的一行'):'＋ 新的一行'));
   if(!L.length&&lastTk())A.push(h('button.rw.ag',{type:'button',onclick:()=>writeAgain(lastTk())},[ic(IC.again),'照上一张再写（'+lastTk().lines.length+' 行）']));
   ui.g.replaceChildren(...A);showNow()}
@@ -550,10 +585,10 @@ VIEWS.pick=v=>{
   ui.now=h('div.rw.now',{role:'group','aria-label':'正在写的一行'},[ui.o,...FS.map(cell),ui.ct]);ui.g=h('div.g',{onscroll:()=>upHint()});
   ui.lh=h('button.lh',{type:'button',onclick:()=>{const f=ui.act;if(f){ui.act=null;f()}else rateSheet()}},[ui.hint,ui.bx]);ui.hint.setAttribute('aria-live','polite');
   ui.lcd=h('div.lcd',h('div.sc',[h('div.gh',{'aria-hidden':'true'},['哪家','号码','大','小','A','C','金币'].map(x=>h('span',x))),ui.g,ui.lh]));
-  ui.pr=h('button.pr',{type:'button',onclick:printTicket},'打票');ui.addt=h('b');ui.addc=h('small');ui.samec=h('small');ui.paper=h('div.paper');
+  ui.pr=h('button.pr',{type:'button',onclick:printTicket},'打票');ui.addt=h('b');ui.addc=h('small');ui.samec=h('small');ui.paper=h('div.paper');ui.dkb=h('b');ui.dks=h('small');ui.dk=h('button.dk',{type:'button',onclick:daySheet,onpointerdown:md},[h('i','哪天'),ui.dkb,ui.dks]);
   const D=d=>key(d,'',String(d),()=>press(d)),nT=S.picks.length;
   ui.mc=h('section.mc',{'aria-label':'写单机'},[h('div.out',ui.paper),h('div.slot'),
-    h('div.mops',{role:'group','aria-label':'这一行买哪几家，可以选几家'},OPS.map(o=>ui.op[o[0]]=h('button.'+o[0],{type:'button','aria-label':o[1],onclick:()=>togOp(o[0]),onpointerdown:md},[h('i.led'),lg(o[0]),h('span',o[1])]))),
+    h('div.mops',{role:'group','aria-label':'这一行买哪几家，这张单买哪几天'},OPS.map(o=>ui.op[o[0]]=h('button.'+o[0],{type:'button','aria-label':o[1],onclick:()=>togOp(o[0]),onpointerdown:md},[h('i.led'),lg(o[0]),h('span',o[1])])).concat(ui.dk)),
     ui.lcd,
     h('div.lip',[h('div.tot2',[ui.tn,h('div',[ui.tt,h('span','金币')]),ui.td]),h('button.tb',{type:'button',onclick:()=>{sfx.tap();mineSheet()}},[ic(IC.tk),h('span','我的票'),nT?h('em',S.picks.filter(k=>!k.done).length||nT):null]),ui.pr]),
     h('div.keys',[D(1),D(2),D(3),key('box','fn.tg',[h('i.led'),h('span','套 Box'),kc('*')],()=>togBox('B')),key('del','fn',ic('<path d="M9 5h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H9l-6-7z"/><path d="m11.5 9.5 5 5M16.5 9.5l-5 5"/>'),del),
@@ -562,9 +597,9 @@ VIEWS.pick=v=>{
   ui.keys.del.setAttribute('aria-label','删一个字');
   ui.mine=h('div.mw');
   v.append(h('div.wlw',h('aside.card.wl',[h('h2','赔率和玩法'),rateEl()])),h('div.desk',ui.mc),h('aside.wr',WIDE.matches?[h('section.card',[h('h2','我的票'),ui.mine]),h('section.card',[h('h2','上一期'),h('p.dim','按号码，就写进机器里'),lastEl()])]:[]));
-  if(WIDE.matches)mineUI();if(rowRO){rowRO.disconnect();rowRO.observe(ui.g)}fitRows();lcdUI();tabUI();if(sayNext){say(sayNext);sayNext=''}if(curSub==='mine'&&!WIDE.matches)mineSheet();
+  if(WIDE.matches)mineUI();if(rowRO){rowRO.disconnect();rowRO.observe(ui.g)}fitRows();lcdUI();tabUI();if(sayNext&&S.ok){say(sayNext);sayNext=''}if(curSub==='mine'&&!WIDE.matches)mineSheet();
   keyHandler=e=>{const k=e.key,K=k.toLowerCase();if(/^\d$/.test(k)){flash(+k);press(+k)}else if(k==='Backspace'||k==='Delete'){flash('del');del()}else if(k==='Enter'||k==='+'){flash('add');nextRow()}else if(k==='='||k==='.'){flash('same');same()}else if(k==='ArrowUp')upDown(-1);else if(k==='ArrowDown')upDown(1)
-    else if(k===' '||k==='Tab'&&!e.shiftKey||k==='ArrowRight'){flash('next');step(1)}else if(k==='Tab'||k==='ArrowLeft')step(-1);else if(k==='Escape'){flash('clr');wipe()}else if(k==='*'){const t=pk.box==='B'&&pk.n.length!==3?'I':pk.box||'B';flash(t==='I'?'ibox':'box');togBox(t)}else if(K==='x'){flash('box');togBox('B')}else if(K==='i'||k==='/'){flash('ibox');togBox('I')}else if(K==='p')printTicket();else if('bsacn'.includes(K)&&K.length===1)setF(K);else return;e.preventDefault()};
+    else if(k===' '||k==='Tab'&&!e.shiftKey||k==='ArrowRight'){flash('next');step(1)}else if(k==='Tab'||k==='ArrowLeft')step(-1);else if(k==='Escape'){flash('clr');wipe()}else if(k==='*'){const t=pk.box==='B'&&pk.n.length!==3?'I':pk.box||'B';flash(t==='I'?'ibox':'box');togBox(t)}else if(K==='x'){flash('box');togBox('B')}else if(K==='i'||k==='/'){flash('ibox');togBox('I')}else if(K==='p')printTicket();else if(K==='w')setWeek();else if('bsacn'.includes(K)&&K.length===1)setF(K);else return;e.preventDefault()};
 };
 WIDE.addEventListener('change',()=>{if(curView==='pick')redraw()});
 const rateSheet=()=>{sfx.tap();sheet([h('h2','赔率和玩法'),rateEl()])};
@@ -575,34 +610,41 @@ function rateEl(){const T=(hd,rows)=>h('table.rt',[h('thead',h('tr',hd.map(x=>h(
   return h('div.rates',[h('p.demo','写 1 金币，中了拿回多少金币'),
     T(['','头奖','二奖','三奖','特别','安慰'],[[['大',h('small','四个字')],f(2500),f(1000),f(500),180,60],[['小',h('small','四个字')],f(3500),f(2000),f(1000),'-','-'],[['A',h('small','三个字')],800,'-','-','-','-'],[['C',h('small','三个字')],'266.66','266.66','266.66','-','-']]),
     h('dl.how2',[h('dt','大'),h('dd','23 个奖都算，最容易中。'),h('dt','小'),h('dd','只算头奖、二奖、三奖，赔多一点。'),h('dt','A'),h('dd','头奖后面三个字。开 1399，399 就中。'),h('dt','C'),h('dd','头奖、二奖、三奖都看，中一个赔一次。'),
-      h('dt','套'),h('dd','号码的每一种排列都买，中哪一种都赔足。1399 有 12 种，价钱就是 12 倍。'),h('dt','iBox'),h('dd','价钱不变，全部排列包在一起，奖金照下面的表除开。A、C 还是照写的号码算。')]),
+      h('dt','套'),h('dd','号码的每一种排列都买，中哪一种都赔足。1399 有 12 种，价钱就是 12 倍。'),h('dt','iBox'),h('dd','价钱不变，全部排列包在一起，奖金照下面的表除开。A、C 还是照写的号码算。'),h('dt','哪天'),h('dd','平常买下一期。按「哪天」可以一次买整个礼拜，或者自己选几天，买几天就乘几天。')]),
     T(['iBox 大','头奖','二奖','三奖','特别','安慰'],[24,12,6,4].map(k=>[k+' 排列',...['1','2','3','S','C'].map(t=>IBOX[k].B[t])])),
     T(['iBox 小','头奖','二奖','三奖'],[24,12,6,4].map(k=>[k+' 排列',...['1','2','3'].map(t=>IBOX[k].S[t])])),
     h('p.demo','大、小、iBox 跟官方公布的一样。每天送 '+fmt(GIFT)+' 金币，不用钱；金币不能换钱。')])}
 // 票：打出来、收起来、开彩以后一家一家对奖
 const fmt2=w=>Number.isInteger(w)?fmt(w):w.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const canCancel=tk=>!tk.done&&!Object.keys(tk.res||{}).length&&tk.ops.every(op=>now()<drawAt(tk.dates[op],op)-CLOSE_MIN*6e4);
+const canCancel=tk=>!tk.done&&!Object.keys(tk.res||{}).length&&legs(tk).every(g=>now()<closeAt(g.d,g.op));      // 几天的票，第一天截止以后就不能退
 const calc=(tk,dr,op)=>{let win=0;const hits=[];tk.lines.forEach((l,i)=>{if(!inOp(l,op))return;winOf(l,dr).hits.forEach(x=>{win+=x.w;hits.push({i,bet:x.bet,t:x.t,n:x.n,w:x.w})})});return {win:Math.floor(win+1e-6),hits:hits.slice(0,80)}};      // 先全部加起来，最后才去掉零头
 // 每一行买的几家可以不一样
-const opsOf=(l,tk)=>l.o||tk.ops.join(''),mixed=tk=>new Set(tk.lines.map(l=>opsOf(l,tk))).size>1,rowsTxt=tk=>tk.lines.length+' 行'+(mixed(tk)?'':' × '+tk.ops.length+' 家');
-function ticketEl(tk){const mx=mixed(tk),hr=i=>tk.ops.flatMap(op=>((tk.res||{})[op]||{}).hits?tk.res[op].hits.filter(x=>x.i===i).map(x=>({op,...x})):[]);
+const opsOf=(l,tk)=>l.o||tk.ops.join(''),mixed=tk=>new Set(tk.lines.map(l=>opsOf(l,tk))).size>1,dayN=tk=>new Set(legs(tk).map(g=>g.d)).size,resOf=(tk,op,d)=>(tk.res||{})[Array.isArray(tk.dates[op])?op+d:op],
+  rowsTxt=tk=>{const n=tk.ops.map(o=>legN(tk,o)),d=dayN(tk),R=tk.lines.length+' 行';return mixed(tk)?R+(d>1?' · '+d+' 天':''):R+' × '+(n.every(x=>x===n[0])?tk.ops.length+' 家'+(n[0]>1?' × '+n[0]+' 天':''):n.reduce((a,x)=>a+x,0)+' 期')},
+  tkRow=(l,tk)=>lineCost(l)*[...opsOf(l,tk)].reduce((a,o)=>a+legN(tk,o),0),
+  tkHits=(tk,i)=>legs(tk).flatMap(g=>((tk.res||{})[g.k]||{}).hits?tk.res[g.k].hits.filter(x=>x.i===i).map(x=>({op:g.op,d:g.d,...x})):[]),
+  dayWin=(tk,g)=>{const R=g.ops.map(op=>resOf(tk,op,g.d)),w=R.reduce((a,r)=>a+(r?r.win:0),0);return w?'+'+fmt(w):R.every(r=>r)?'没中':''},      // 几天的票：哪一天中了多少
+  dayTag=(tk,g)=>dayWin(tk,g)||(SPD().includes(g.d)&&g.ops.some(o=>!DAILY[o])?'特别开彩':'');
+function ticketEl(tk){const mx=mixed(tk),hr=i=>tkHits(tk,i),G=byDate(legs(tk)),many=G.length>1,TG=G.map(g=>many?dayTag(tk,g):''),tg=TG.some(Boolean);
   return h('div.tk'+(xmasT(tk.t)?'.xm':''),[h('i.five'),xmasT(tk.t)?h('i.cane'):null,h('div.tkh',[h('b','万字堂'),h('span','免费票 · 只用金币')]),
-    h('ul.tkd',byDate(tk.ops,tk.dates).map(g=>h('li',[h('span',g.ops.map(op=>badge(op,1))),h('b',dWk(g.d))]))),
+    h('ul.tkd'+(many?tg?'.n.t3':'.n':''),G.map((g,i)=>{const w=TG[i];return h('li',[h('span',g.ops.map(op=>badge(op,1))),h('b',many?dm(g.d)+'（'+wk1(g.d)+'）':dWk(g.d)),tg?h('em'+(w[0]==='+'?'.gain':''),w):null])})),
     h('table.tkt',[h('thead',h('tr',['号码','大','小','A','C','金币'].map(x=>h('th',x)))),
-      h('tbody',tk.lines.flatMap((l,i)=>[mx&&(!i||opsOf(l,tk)!==opsOf(tk.lines[i-1],tk))?h('tr.og',h('td',{colspan:6},[...opsOf(l,tk)].map(op=>badge(op,1)))):null,h('tr',[h('td',[l.n,l.box?h('i',boxName(l)):null]),...FS.slice(1).map(f=>h('td'+(l[f]?'':'.z'),l[f]||'·')),h('td',fmt(lineCost(l)*opsOf(l,tk).length))]),
-        ...hr(i).map(x=>h('tr.hr',h('td',{colspan:6},h('div',[h('span',opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:'')),h('b','+'+fmt2(x.w))]))))]))]),
+      h('tbody',tk.lines.flatMap((l,i)=>[mx&&(!i||opsOf(l,tk)!==opsOf(tk.lines[i-1],tk))?h('tr.og',h('td',{colspan:6},[...opsOf(l,tk)].map(op=>badge(op,1)))):null,h('tr',[h('td',[l.n,l.box?h('i',boxName(l)):null]),...FS.slice(1).map(f=>h('td'+(l[f]?'':'.z'),l[f]||'·')),h('td',fmt(tkRow(l,tk)))]),
+        ...hr(i).map(x=>h('tr.hr',h('td',{colspan:6},h('div',[h('span',(many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:'')),h('b','+'+fmt2(x.w))]))))]))]),
     h('div.tks',[h('span',rowsTxt(tk)),h('b',[fmt(tk.total),h('small',' 金币')])]),
     tk.done||tk.win?h('div.tks.rs',[h('span',tk.done?'开彩结果':'到现在'),h('b'+(tk.win?'.gain':'.loss'),tk.win?'中 +'+fmt(tk.win):'没中')]):null,
     h('div.tkf',[stampEl(tk),h('p',['票号 '+tk.id,h('br'),new Date(tk.t+MY).toISOString().slice(0,16).replace('T',' '),h('br'),'金币不能买、不能换钱。只是好玩，请不要拿来赌钱。'])])])}
-const stampEl=tk=>h('div.stamp'+(tk.done?tk.win?'.w':'.l':''),{html:`<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle cx="60" cy="60" r="46"/><text x="60" y="${tk.done&&tk.win?80:68}" class="${tk.done&&tk.win?'xl':''}">${tk.done?tk.win?'中':'没中':'已打票'}</text>${tk.done&&tk.win?'':`<text x="60" y="90" class="sm">${dLong(tk.dates[tk.ops[0]]).slice(0,5)}</text><text x="60" y="38" class="sm">万字堂</text>`}${xmasT(tk.t)?[20,100].map(x=>`<path d="M${x} 54v12m-5.200-9 10.400 6m0-6-10.400 6" stroke-width="1.600"/>`).join(''):''}</svg>`});
+const stampDay=tk=>dayN(tk)>1?'一共 '+dayN(tk)+' 天':dLong(legs(tk)[0].d).slice(0,5);
+const stampEl=tk=>h('div.stamp'+(tk.done?tk.win?'.w':'.l':''),{html:`<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle cx="60" cy="60" r="46"/><text x="60" y="${tk.done&&tk.win?80:68}" class="${tk.done&&tk.win?'xl':''}">${tk.done?tk.win?'中':'没中':'已打票'}</text>${tk.done&&tk.win?'':`<text x="60" y="90" class="sm">${stampDay(tk)}</text><text x="60" y="38" class="sm">万字堂</text>`}${xmasT(tk.t)?[20,100].map(x=>`<path d="M${x} 54v12m-5.200-9 10.400 6m0-6-10.400 6" stroke-width="1.600"/>`).join(''):''}</svg>`});
 // 打票：机器往下滑，纸从上面一格一格走出来，撕下来，盖章
 async function printTicket(){if(busy||!ui)return;while(pk.n||pk.i>=0)if(!keepRow())return;
-  const L=slip(),tot=slipTotal(L);pk=PK0();draft=null;auto=0;lcdUI();tabUI();if(!L.length){bad('先写一行，再打票');return}
+  const L=slip(),D=dayMap(opsNow(L)),tot=slipTotal(L,D);pk=PK0();draft=null;auto=0;lcdUI();tabUI();if(!L.length){bad('先写一行，再打票');return}
+  const z=L.find(l=>![...l.o].some(o=>D[o].length));if(z){bad(opName(z.o[0])+'那天没有开，换一天');return}
   if(S.coin<tot){bad('金币不够，还差 '+fmt(tot-S.coin));return}
-  const ops=opsIn(L),U=ui,tk={id:(Math.floor(now()/1000)%1e8).toString(36).toUpperCase()+fair(1296).toString(36).toUpperCase().padStart(2,'0'),t:now(),ops,dates:datesFor(ops),lines:L.slice(),total:tot};
-  busy=1;S.slip=[];S.coin-=tot;S.picks.push(tk);if(S.picks.length>MAXTK)S.picks=S.picks.slice(-MAXTK);save();coinUI(1);U.pr.classList.add('go');buzz([10,45,10,45,10,45,10,45,10]);let Y=0;
-  if(!CALM()){const P=U.paper;P.replaceChildren(h('div.ph',[h('b','万字堂'),...byDate(ops,tk.dates).map(g=>h('span',[h('em',g.ops.join(' ')),' '+dWk(g.d)]))]),
-      h('ul.pl2',L.flatMap((l,i)=>[mixed(tk)&&(!i||l.o!==L[i-1].o)?h('li.og',[...l.o].join(' ')):null,h('li',[h('b',l.n),h('span.d',[l.box?h('i',boxName(l)):null,...AM.filter(f=>l[f]).map(f=>h('span',[FN[f],h('em',l[f])]))]),h('span.ct',fmt(rowCost(l)))])])),
+  const ops=opsIn(L).filter(o=>D[o].length),U=ui,tk={id:(Math.floor(now()/1000)%1e8).toString(36).toUpperCase()+fair(1296).toString(36).toUpperCase().padStart(2,'0'),t:now(),ops,dates:Object.fromEntries(ops.map(o=>[o,D[o].length>1?D[o]:D[o][0]])),lines:L.map(l=>({...l,o:[...l.o].filter(o=>D[o].length).join('')})),total:tot};if(S.day==='w')tk.w=1;
+  busy=1;S.slip=[];S.day='';S.coin-=tot;S.picks.push(tk);if(S.picks.length>MAXTK)S.picks=S.picks.slice(-MAXTK);save();coinUI(1);U.pr.classList.add('go');buzz([10,45,10,45,10,45,10,45,10]);let Y=0;
+  if(!CALM()){const P=U.paper;P.replaceChildren(h('div.ph',[h('b','万字堂'),...byDate(legs(tk)).map((g,_,A)=>h('span',[h('em',g.ops.join(' ')),' '+(A.length>1?dm(g.d)+'（'+wk1(g.d)+'）':dWk(g.d))]))]),
+      h('ul.pl2',tk.lines.flatMap((l,i)=>[mixed(tk)&&(!i||l.o!==tk.lines[i-1].o)?h('li.og',[...l.o].join(' ')):null,h('li',[h('b',l.n),h('span.d',[l.box?h('i',boxName(l)):null,...AM.filter(f=>l[f]).map(f=>h('span',[FN[f],h('em',l[f])]))]),h('span.ct',fmt(tkRow(l,tk)))])])),
       h('div.pf',[h('div',[h('span',rowsTxt(tk)),h('b',fmt(tot))]),h('p','票号 '+tk.id),h('p','免费票 · 只用金币')]));
     const H=P.offsetHeight,E='cubic-bezier(.3,.8,.3,1)';Y=Math.max(0,Math.round(Math.min(H+16,U.mc.offsetHeight*.66)-(U.mc.getBoundingClientRect().top-$('.top').getBoundingClientRect().bottom)));
     P.style.transform=`translateY(${H}px)`;U.mc.animate([{transform:'none'},{transform:`translateY(${Y}px)`}],{duration:320,easing:E,fill:'forwards'});await zz(200);
@@ -611,36 +653,37 @@ async function printTicket(){if(busy||!ui)return;while(pk.n||pk.i>=0)if(!keepRow
   else sfx.print();
   busy=0;if(curView!=='pick'||U!==ui)return;redraw();if(Y)ui.mc.animate([{transform:`translateY(${Y}px)`},{transform:'none'}],{duration:420,easing:'cubic-bezier(.3,.8,.3,1)'});ticketSheet(tk,1)}
 // 看一张票。fresh = 刚打出来的
-function ticketSheet(tk,fresh){const w=h('div.tkw'+(fresh?'.new':''),ticketEl(tk)),b=(t,f,c='sec')=>h('button.btn.'+c,{type:'button',onclick:f},t);
-  const keep=async()=>{const to=WIDE.matches?$('.wr h2'):$('.tb');if(fresh&&to&&!CALM()){const a=w.getBoundingClientRect(),z=to.getBoundingClientRect();sfx.whoosh();w.animate([{transform:'none',opacity:1},{transform:`translate(${z.left+z.width/2-a.left-a.width/2}px,${z.top+z.height/2-a.top-a.height/2}px) scale(.08) rotate(8deg)`,opacity:.4}],{duration:380,easing:'cubic-bezier(.5,0,.8,.4)',fill:'forwards'});await zz(340);to.classList.add('bump');setTimeout(()=>to.classList.remove('bump'),400)}else sfx.tap();close()};
+function ticketSheet(tk,fresh){const w=h('div.tkw'+(fresh?'.new':''),ticketEl(tk)),wz=h('div.tkz',{onscroll:()=>more()},w),more=()=>wz.classList.toggle('tkmo',w.offsetHeight+12-wz.clientHeight-wz.scrollTop>6),b=(t,f,c='sec')=>h('button.btn.'+c,{type:'button',onclick:f},t);
+  const keep=async()=>{const to=WIDE.matches?$('.wr h2'):$('.tb');if(fresh&&to&&!CALM()){const a=w.getBoundingClientRect(),z=to.getBoundingClientRect();sfx.whoosh();wz.classList.remove('tkmo');wz.classList.add('fly');w.animate([{transform:'none',opacity:1},{transform:`translate(${z.left+z.width/2-a.left-a.width/2}px,${z.top+z.height/2-a.top-a.height/2}px) scale(.08) rotate(8deg)`,opacity:.4}],{duration:380,easing:'cubic-bezier(.5,0,.8,.4)',fill:'forwards'});await zz(340);to.classList.add('bump');setTimeout(()=>to.classList.remove('bump'),400)}else sfx.tap();close()};
   const cancel=()=>{if(!canCancel(tk)){toast('已经截止，不能退了');return}S.picks=S.picks.filter(x=>x!==tk);S.coin+=tk.total;save();sfx.feed();coinUI(1);close();toast('退回 '+fmt(tk.total)+' 金币');redraw()};
   const acts=fresh?[b('收好',keep,'pri'),b('先试开一次',()=>{close();trial(tk)})]:tk.done?[b('关掉',()=>{sfx.tap();close()},'pri'),b('照这张再写',()=>{close();writeAgain(tk)})]:[b('关掉',()=>{sfx.tap();close()},'pri'),b('先试开一次',()=>{close();trial(tk)}),canCancel(tk)?b('退票',cancel):null,b('照这张再写',()=>{close();writeAgain(tk)})];
-  const close=sheet([w,h('div.acts',acts),fresh?h('p.demo','「先试开」是电脑随机号码，先看怎么对奖，不算数'):null],{cls:'mid.tkv'});setTimeout(BALL.warm,1600);
+  const close=sheet([wz,shareEl(tk),h('div.acts',acts),fresh?h('p.demo','「先试开」是电脑随机号码，先看怎么对奖，不算数'):null],{cls:'mid.tkv'});more();if(window.ResizeObserver)new ResizeObserver(()=>more()).observe(wz);setTimeout(BALL.warm,1600);
   if(fresh)setTimeout(()=>{if(w.isConnected){sfx.stamp();buzz(35)}},CALM()?0:430)}
+const restDays=tk=>new Set(legs(tk).filter(g=>!(tk.res||{})[g.k]).map(g=>g.d)).size;      // 还有几天没开
 function mineEl(){const L=S.picks.slice().reverse();if(!L.length)return h('p.demo','还没有票。写好单，按「打票」，票就收在这里。');
-  return h('ul.mine',L.slice(0,40).map(tk=>h('li',h('button',{type:'button',onclick:()=>{sfx.tap();ticketSheet(tk)}},[h('div.tx',[h('b',(N=>N.slice(0,4).join('\u2002')+(N.length>4?' …':''))([...new Set(tk.lines.map(l=>l.n))])),h('span',byDate(tk.ops,tk.dates).map(g=>g.ops.join('')+' · '+dWk(g.d)).join('，')),h('span',rowsTxt(tk)+' · '+fmt(tk.total)+' 金币')]),
-    tk.done?h('em'+(tk.win?'.gain':'.loss'),tk.win?'+'+fmt(tk.win):'没中'):h('em.w8',tk.win?'+'+fmt(tk.win):'等开彩'),ic(IC.next)]))))}
+  return h('ul.mine',L.slice(0,40).map(tk=>h('li',h('button',{type:'button',onclick:()=>{sfx.tap();ticketSheet(tk)}},[h('div.tx',[h('b',(N=>N.slice(0,4).join('\u2002')+(N.length>4?' …':''))([...new Set(tk.lines.map(l=>l.n))])),h('span',(G=>G.length>1?tk.ops.join('')+' · '+manyD(G):G.map(g=>g.ops.join('')+' · '+dWk(g.d)).join('，'))(byDate(legs(tk)))),h('span',rowsTxt(tk)+' · '+fmt(tk.total)+' 金币')]),
+    tk.done?h('em'+(tk.win?'.gain':'.loss'),tk.win?'+'+fmt(tk.win):'没中'):h('em.w8',tk.win?'+'+fmt(tk.win):restDays(tk)&&Object.keys(tk.res||{}).length?'还有 '+restDays(tk)+' 天':'等开彩'),ic(IC.next)]))))}
 const mineUI=()=>ui&&ui.mine.replaceChildren(mineEl());
 function mineSheet(){sheet([h('h2','我的票'),mineEl()],{cls:'tall'})}
 // —— 对奖 ——
 // 算新开的；seen=0 的是还没演给他看的
 function settle(){let ch=false;const out=[];coinHold=0;
   for(const tk of S.picks){if(!tk.done){tk.res=tk.res||{};let all=true;
-      for(const op of tk.ops){if(tk.res[op])continue;const dr=drawOf(tk.dates[op],op);if(!full(dr)){all=false;continue}const r=calc(tk,dr,op);tk.res[op]={win:r.win,hits:r.hits,seen:0};tk.win=(tk.win||0)+r.win;S.coin+=r.win;ch=true}
+      for(const g of legs(tk)){if(tk.res[g.k])continue;const dr=drawOf(g.d,g.op);if(!full(dr)){all=false;continue}const r=calc(tk,dr,g.op);tk.res[g.k]={win:r.win,hits:r.hits,seen:0};tk.win=(tk.win||0)+r.win;S.coin+=r.win;ch=true}
       if(all){tk.done=1;ch=true}}
-    for(const op of tk.ops){const r=(tk.res||{})[op],dr=drawOf(tk.dates[op],op);if(r&&r.seen===0){if(!dr){r.seen=1;ch=true;continue}out.push({tk,op,dr,win:r.win,hits:r.hits});coinHold+=r.win}}}
-  if(ch)save();return out}
-function seenAll(list){list.forEach(x=>{const r=(x.tk.res||{})[x.op];if(r)r.seen=1});save();coinHold=0}
+    for(const g of legs(tk)){const r=(tk.res||{})[g.k],dr=drawOf(g.d,g.op);if(r&&r.seen===0){if(!dr){r.seen=1;ch=true;continue}out.push({tk,op:g.op,k:g.k,dr,win:r.win,hits:r.hits});coinHold+=r.win}}}
+  if(ch)save();return out.sort((a,b)=>a.dr.d<b.dr.d?-1:a.dr.d>b.dr.d?1:0)}      // 几天一起开：先开的先对
+function seenAll(list){list.forEach(x=>{const r=(x.tk.res||{})[x.k||x.op];if(r)r.seen=1});save();coinHold=0}
 function askReveal(list){if(!list.length||$('.ask'))return;setTimeout(BALL.warm,220);const n=new Set(list.map(x=>x.tk)).size,ops=OPS.map(o=>o[0]).filter(o=>list.some(x=>x.op===o));
   const close=sheet([h('h1.won','开彩了'),h('div.lsr',ops.map(op=>lg(op))),h('p','你有 '+n+' 张票开了，一家一家来对'),
     h('button.btn.pri.wide',{type:'button',onclick:()=>{close();reveal(list)}},'对奖'),h('button.btn.sec.wide',{type:'button',onclick:()=>{close();sumUp(list)}},'直接看结果')],{lock:1,cls:'mid.ask'})}
 // 开出来、还没给他看的，一样一样来：先对票，再看猜的题
 function showNext(){if(!S.ok||sheets.length||busy||document.hidden)return;const L=settle();L.length?askReveal(L):mkShow()}
-const trial=tk=>reveal(tk.ops.map(op=>{const dr=randDraw(op,tk.dates[op]);return Object.assign({tk,op,dr},calc(tk,dr,op))}),1);
+const trial=tk=>reveal(tk.ops.map(op=>{const L=legs(tk).filter(g=>g.op===op),dr=randDraw(op,(L.find(g=>!(tk.res||{})[g.k])||L[0]).d);return Object.assign({tk,op,dr},calc(tk,dr,op))}),1);
 const drumEl=()=>{const s=h('div.st',Array.from({length:50},(_,i)=>h('i',i%10)));return {e:h('div.dm',s),s}};
 async function reveal(list,isTrial){
   const G=[];list.forEach(x=>{let g=G.find(y=>y.dr===x.dr);if(!g)G.push(g={op:x.op,dr:x.dr,L:[],win:0});x.tk.lines.forEach((l,i)=>{if(!inOp(l,x.op))return;const hs=x.hits.filter(q=>q.i===i);g.L.push({l,hs,w:hs.reduce((a,q)=>a+q.w,0)})});g.win+=x.win});
-  const Q=G.slice(-6);if(!isTrial)seenAll(list);if(CALM()){sumUp(list,isTrial);return}
+  const Q=G.length<7?G:(W=>G.filter(g=>W.has(g)))(new Set([...G.filter(g=>g.win).slice(-6),...G.filter(g=>!g.win).reverse()].slice(0,6)));if(!isTrial)seenAll(list);if(CALM()){sumUp(list,isTrial);return}
   let stop=0,wake=null;const W=ms=>stop?Promise.resolve():new Promise(r=>{const t=setTimeout(r,ms);wake=()=>{clearTimeout(t);r()}}),skip=()=>{stop=1;wake&&wake()};
   const B3=BALL.prep(),bowl=h('div.bowl',{role:'img'}),cnt=h('span'),logo=h('div.rvl'),nm=h('h2'),D=[0,1,2,3].map(drumEl),two=h('div.r23'),ls=h('ul.rvn'),sum=h('b','0'),me={lock:1,close:skip,key:e=>{if([' ','Enter','Escape'].includes(e.key)){skip();e.preventDefault()}}};
   const bg=h('div.rv',{role:'dialog','aria-modal':'true','aria-label':'对奖'},[h('div.rvt',[cnt,h('button',{type:'button',onclick:skip},'跳过')]),h('div.rvm',[logo,nm,h('p.rl','头奖'),B3?bowl:h('div.drums',D.map(d=>d.e)),two,ls]),h('div.rvs',[h('span','一共中'),sum,h('span','金币')])]);
@@ -660,14 +703,116 @@ async function reveal(list,isTrial){
   st&&st.end();sheets.splice(sheets.indexOf(me),1);bg.remove();barUI();sumUp(list,isTrial)}
 function sumUp(list,isTrial){if(!isTrial)seenAll(list);
   const tot=list.reduce((a,x)=>a+x.win,0),H=list.flatMap(x=>x.hits.map(q=>({op:x.op,d:x.dr.d,...q}))).sort((a,b)=>b.w-a.w),top=H[0],big=top&&top.w>=2000,done=()=>{close();coinUI(1);if(curView==='pick'||curView==='home')redraw();if(!isTrial)setTimeout(showNext,420)};
-  const n=h('b','0'),d0=list[0].dr.d;
+  const n=h('b','0'),d0=list.map(x=>x.dr.d).sort()[0],many=new Set(list.map(x=>x.dr.d)).size>1&&!isTrial,rest=isTrial?0:new Set(list.flatMap(x=>legs(x.tk).filter(g=>!(x.tk.res||{})[g.k]&&drawAt(g.d,g.op)>now()).map(g=>g.d))).size;
   const close=sheet([isTrial?h('p.eye','试开 · 随机号码，不算数'):null,h('h1.won'+(tot?'':'.g0'),tot?'中了 '+hitName(top):'这次没中'),
     tot?plate(top.bet==='a'||top.bet==='c'?tail(top.n):top.n,'g'):null,
-    tot?h('ul.hl',H.slice(0,6).map(x=>h('li',[lg(x.op,'xs'),h('span',opName(x.op)+' '+betName(x)),h('b','+'+fmt2(x.w))])).concat(H.length>6?h('li.mo','还有 '+(H.length-6)+' 个奖'):[])):null,
+    tot?h('ul.hl',H.slice(0,6).map(x=>h('li',[lg(x.op,'xs'),h('span',(many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)),h('b','+'+fmt2(x.w))])).concat(H.length>6?h('li.mo','还有 '+(H.length-6)+' 个奖'):[])):null,
     tot?h('p.pay',[isTrial?'真的话拿到 ':'拿到 ',n,' 金币']):h('p.dim',isTrial?'金币没有变。真的成绩等 '+dWk(d0)+'开彩。':'每天会再送 '+fmt(GIFT)+' 金币，只是好玩。'),
     tot&&isTrial?h('p.dim','试开不算数，金币没有变。真的成绩等 '+dWk(d0)+'开彩。'):null,
+    rest?h('p.dim','票还有 '+rest+' 天没开，开了会自动对。'):null,
     h('button.btn.pri.wide',{type:'button',onclick:done},isTrial?'知道了':tot?'收下':'知道了')],{lock:1,cls:'mid.fin'});
   if(tot){const t0=performance.now(),ms=CALM()?1:900;(function f(t){const k=Math.min(1,Math.max(0,(t-t0)/ms));n.textContent=fmt(tot*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)})(t0);big?sfx.big():sfx.cash(10);if(festOn()&&xmasT(now()))setTimeout(()=>sfx.jingle(),big?1500:750);coins(big?110:46,$('.fin .sheet'))}else sfx.no()}
+// 把票发给别人。发照片：现画一张票；发文字：先复制好，再开手机的分享。两种都写明只用金币
+const SITE='https://mkt4d.eth.limo/';
+// SITE 的 QR（25×25，先算好的，一行一个数字）
+const QRM=`1111111010000010101111111
+1000001000100110001000001
+1011101011101111101011101
+1011101001000111001011101
+1011101001001010001011101
+1000001011000010001000001
+1111111010101010101111111
+0000000001000000100000000
+1010001101111001000100101
+0101000001101101101101011
+0000101001000111010011101
+1010010110111010111111000
+1010111001001001101100001
+0101100001101101111100011
+1110001001101101101001101
+0011100000111011100111000
+1100101101000000111110010
+0000000011100100100010001
+1111111010010000101010001
+1000001000100010100010011
+1011101000111011111110001
+1011101000101100000010110
+1011101010001000100111011
+1000001001111010110110000
+1111111010101110111001001`.split('\n');
+const ICS={pic:'<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="m4.5 17.5 4.700-4.5 3.300 3 3-2.700 5 4.200"/>',txt:'<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11.5L7 20v-4h-.5A2.5 2.5 0 0 1 4 13.5z"/><path d="M8 8.5h8M8 11.700h5"/>'};
+const NOTE1='金币不能买、不能换钱。',NOTE2='只是好玩，请不要拿来赌钱。';
+// —— 照着写的连结：#d/号码+套+大.小.A.C+哪几家_…，跟上一行一样就只写号码；后面 /w 是整个礼拜，/1227.1230 是自己选的几天 ——
+const md4=d=>d.slice(5,7)+d.slice(8);
+const tkLink=tk=>{let p='';return SITE+'#d/'+tk.lines.map(l=>{const t=(l.box||'N')+[l.b,l.s,l.a,l.c].join('.')+opsOf(l,tk),s=t===p?l.n:l.n+t;p=t;return s}).join('_')+(tk.w?'/w':dayN(tk)>1?'/'+daysIn(Object.fromEntries(tk.ops.map(o=>[o,[].concat(tk.dates[o])]))).map(md4).join('.'):'')};
+// 朋友发来的连结：把单写进机器里，他自己看过再打票
+function readShared(){if(!/^#d\//.test(location.hash))return;const m=/^#d\/([\w.]{3,1200})(?:\/(w|\d{4}(?:\.\d{4}){0,9}))?$/.exec(location.hash);history.replaceState(null,'',location.pathname+location.search+'#pick');if(!m)return;let p=null;const L=[];
+  for(const s of m[1].split('_')){const q=/^(\d{3,4})(?:([BIN])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})([MKTSG]{1,5}))?$/.exec(s);if(!q)continue;
+    if(q[2])p={b:+q[3],s:+q[4],a:+q[5],c:+q[6],box:q[2]==='N'?'':q[2],o:OPS.map(o=>o[0]).filter(o=>q[7].includes(o)).join('')};if(!p)continue;const l=okLine(fit({...p,n:q[1]}));if(l&&amts(l))L.push(l)}
+  if(!L.length)return;if(JSON.stringify(S.slip.slice(-L.length))!==JSON.stringify(L)){if(S.slip.length>=MAXLINE){sayNext='这张单满 '+MAXLINE+' 行了，先打票，再开朋友的单';return}S.slip=S.slip.concat(L).slice(0,MAXLINE)}
+  S.ops=[...S.slip[S.slip.length-1].o];if(m[2]==='w')S.day='w';else if(m[2]){const o=opsIn(S.slip),a=weekSet(o).filter(d=>m[2].split('.').includes(md4(d)));if(a.length)setDays(a,o)}learn();save();sayNext='朋友的单写好了，看过再打票'}
+// —— 文字 ——
+function tkText(tk){const G=byDate(legs(tk)),many=G.length>1,mx=mixed(tk),out=['万字堂 · 免费票（只用金币）'];
+  G.forEach(g=>{const w=many&&dayTag(tk,g);out.push((many?dm(g.d)+'（'+wk1(g.d)+'）':dWk(g.d).replace(/\u00a0/g,' '))+' '+g.ops.join('')+(w?'　'+w:''))});out.push('');
+  tk.lines.forEach((l,i)=>{if(mx&&(!i||opsOf(l,tk)!==opsOf(tk.lines[i-1],tk)))out.push('【'+opsOf(l,tk)+'】');out.push(l.n+(l.box?' '+boxName(l):'')+'　'+AM.filter(f=>l[f]).map(f=>FN[f]+l[f]).join(' '));
+    tkHits(tk,i).slice(0,6).forEach(x=>out.push('　中：'+(many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:'')+' +'+fmt2(x.w)))});
+  out.push('',rowsTxt(tk)+'，一共 '+fmt(tk.total)+' 金币');if(tk.done||tk.win)out.push((tk.done?'开彩结果：':'到现在：')+(tk.win?'中 +'+fmt(tk.win)+' 金币':'没中'));
+  out.push('票号 '+tk.id,'','照这张写：',tkLink(tk),'','21 岁以上才可以玩。'+NOTE1+NOTE2);return out.join('\n')}
+// —— 照片：1080 宽，长短照票上有几行 ——
+function tkPic(tk){const c=h('canvas'),g=c.getContext('2d'),cs=getComputedStyle(document.documentElement),V1=k=>cs.getPropertyValue('--'+k).trim(),NF=V1('num'),ZF=V1('zh');
+  const W=1080,PX=44,L=100,R=W-L,Y0=54,INK='#1d1e1a',DIM='#6b6c64',RED='#d2232a',G=byDate(legs(tk)),many=G.length>1,mx=mixed(tk),xm=xmasT(tk.t),win=tk.done&&tk.win;
+  const F=(s,w,f)=>{g.font=w+' '+s+'px '+f};
+  // 写字：al 靠哪边，sp 字和字中间多几点，max 太长就缩小
+  const T=(t,x,y,s,{w=400,f=ZF,col=INK,al='left',sp=0,max=0}={})=>{t=String(t);F(s,w,f);const wd0=()=>g.measureText(t).width+sp*(t.length-1);while(max&&wd0()>max&&s>18)F(--s,w,f);const n=wd0();let q=al==='right'?x-n:al==='center'?x-n/2:x;g.fillStyle=col;g.textAlign='left';g.textBaseline='alphabetic';
+    if(al==='right'&&/）$/.test(t))q+=s*.4;if(!sp)g.fillText(t,q,y);else for(const ch of t){g.fillText(ch,q,y);q+=g.measureText(ch).width+sp}return n};
+  const RR=(x,y,w,h0,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h0,r);g.arcTo(x+w,y+h0,x,y+h0,r);g.arcTo(x,y+h0,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+  const dash=y=>{g.strokeStyle='#aeab9f';g.lineWidth=3;g.setLineDash([11,9]);g.beginPath();g.moveTo(L,y);g.lineTo(R,y);g.stroke();g.setLineDash([])};
+  const bdg=(op,x,y,s)=>{RR(x,y,s,s,s*.24);g.fillStyle=V1(op);g.fill();g.font='900 '+Math.round(s*.62)+'px '+NF;g.fillStyle=op==='M'?V1('Mt'):op==='G'?V1('Gt'):'#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(op,x+s/2,y+s*.53)};
+  const paint=H=>{let y=0;
+    // 底：红，四边一条金线
+    let k=g.createLinearGradient(0,0,0,H);k.addColorStop(0,'#dc2d33');k.addColorStop(1,'#8c1218');g.fillStyle=k;g.fillRect(0,0,W,H);k=g.createRadialGradient(W/2,H*.3,60,W/2,H*.3,900);k.addColorStop(0,'rgba(255,190,120,.34)');k.addColorStop(1,'rgba(255,190,120,0)');g.fillStyle=k;g.fillRect(0,0,W,H);
+    RR(16,16,W-32,H-32,26);g.strokeStyle='#f2cd7c';g.lineWidth=4;g.stroke();
+    const PB=H-316;                                                        // 纸到这里
+    g.save();g.shadowColor='rgba(50,0,4,.5)';g.shadowBlur=44;g.shadowOffsetY=20;g.fillStyle='#fffefa';g.beginPath();g.moveTo(PX,Y0);g.lineTo(W-PX,Y0);g.lineTo(W-PX,PB);const N=31,st=(W-PX*2)/N;for(let i=0;i<N;i++){g.lineTo(W-PX-st*(i+.5),PB+17);g.lineTo(W-PX-st*(i+1),PB)}g.closePath();g.fill();g.restore();
+    OPS.forEach((o,i)=>{g.fillStyle=V1(o[0]);g.fillRect(PX+i*(W-PX*2)/5,Y0,(W-PX*2)/5+1,20)});y=Y0+20;
+    if(xm){g.save();g.beginPath();g.rect(PX,y,W-PX*2,26);g.clip();g.fillStyle='#fff';g.fillRect(PX,y,W-PX*2,26);g.fillStyle=RED;for(let x=PX-40;x<W;x+=48){g.beginPath();g.moveTo(x,y+26);g.lineTo(x+24,y+26);g.lineTo(x+42,y);g.lineTo(x+18,y);g.fill()}g.restore();y+=26}
+    y+=86;T('万字堂',L,y,60,{w:600,sp:10});T('免费票 · 只用金币',R,y-2,38,{al:'right',col:DIM});y+=30;
+    const TG=G.map(q=>many?dayTag(tk,q):''),DX=TG.some(Boolean)?200:0;
+    G.forEach((q,qi)=>{const s=many?62:70;q.ops.forEach((op,i)=>bdg(op,L+i*(s+12),y+8,s));const w=TG[qi],up=w[0]==='+';
+      if(many){T(dm(q.d)+'（'+wk1(q.d)+'）',R-DX,y+8+s*.7,42,{w:600,al:'right'});if(w)T(w,R,y+8+s*.7,up?42:35,{w:up?700:400,f:up?NF:ZF,al:'right',col:up?RED:DIM,max:DX-14})}
+      else T(dWk(q.d),R,y+8+s*.7,44,{w:600,al:'right'});y+=s+18});
+    y+=14;dash(y);const CX=[R-468,R-368,R-268,R-168];['大','小','A','C'].forEach((t,i)=>T(t,CX[i],y+52,37,{col:DIM,al:'right'}));T('号码',L,y+52,37,{col:DIM});T('金币',R,y+52,37,{col:DIM,al:'right'});y+=74;dash(y);y+=12;
+    let hn=0;tk.lines.forEach((l,i)=>{if(mx&&(!i||opsOf(l,tk)!==opsOf(tk.lines[i-1],tk))){[...opsOf(l,tk)].forEach((op,j)=>bdg(op,L+j*56,y+14,46));y+=62}
+      const n=T(l.n,L,y+66,62,{w:700,f:NF,sp:4});if(l.box)T(boxName(l),L+n+14,y+64,35,{w:600,col:RED});AM.forEach((f,j)=>T(l[f]||'·',CX[j],y+63,46,{w:l[f]?700:400,f:NF,al:'right',col:l[f]?INK:'#b9b6aa'}));T(fmt(tkRow(l,tk)),R,y+63,46,{w:700,f:NF,al:'right',max:150});y+=90;
+      tkHits(tk,i).forEach(x=>{if(hn++>39)return;RR(L,y,R-L,60,12);g.fillStyle='#fdeceb';g.fill();T((many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:''),L+22,y+42,35,{col:'#8c1218',max:560});T('+'+fmt2(x.w),R-22,y+43,40,{w:700,f:NF,al:'right',col:RED,max:250});y+=70})});
+    y+=12;dash(y);y+=88;T(rowsTxt(tk),L,y-4,44,{col:INK,max:430});T('金币',R,y-3,40,{al:'right'});T(fmt(tk.total),R-94,y,74,{w:700,f:NF,al:'right',max:340});
+    if(tk.done||tk.win){y+=76;T(tk.done?'开彩结果':'到现在',L,y-2,44);T(tk.win?'中 +'+fmt(tk.win):'没中',R,y,tk.win?70:50,{w:700,f:tk.win?NF+','+ZF:ZF,al:'right',col:tk.win?RED:DIM,max:520})}
+    y+=34;dash(y);
+    // 印章
+    const cx=L+140,cy=y+170,sc=tk.done&&!tk.win?'#7d7f78':RED;g.save();g.translate(cx,cy);g.rotate(-.21);g.globalAlpha=win?.95:.88;g.strokeStyle=sc;g.lineWidth=9;g.beginPath();g.arc(0,0,134,0,7);g.stroke();g.lineWidth=4;g.beginPath();g.arc(0,0,114,0,7);g.stroke();
+    if(win)T('中',0,50,140,{w:700,col:sc,al:'center'});else{T(tk.done?'没中':'已打票',0,21,60,{w:700,col:sc,al:'center',sp:2});T('万字堂',0,-52,30,{w:600,col:sc,al:'center',sp:2});T(stampDay(tk),0,76,30,{w:600,col:sc,al:'center',sp:1})}g.restore();
+    const tx=L+326;[['票号 '+tk.id,36],[new Date(tk.t+MY).toISOString().slice(0,16).replace('T',' '),36],[NOTE1,36],[NOTE2,36]].forEach(([t,s],i)=>T(t,tx,y+88+i*58,s,{col:DIM,max:R-tx}));y+=340;
+    // 下面：QR 和网址
+    const Q=Math.round(y)+62,m=7,qp=25,qs=25*m+qp*2,q0=L-28;RR(q0,Q,qs,qs,22);g.fillStyle='#fff';g.fill();g.fillStyle='#15130a';QRM.forEach((r,j)=>[...r].forEach((v,i)=>{if(v==='1')g.fillRect(q0+qp+i*m,Q+qp+j*m,m,m)}));
+    const bx=q0+qs+36;T('万字堂',bx,Q+66,58,{w:700,col:'#fff',sp:9});T('mkt4d.eth.limo',bx,Q+131,48,{w:700,f:NF,col:'#ffe08a'});T('21 岁以上 · 免费玩 · 不是真的投注单',bx,Q+191,35,{col:'#fff',max:R+28-bx});
+    if(xm){g.fillStyle='rgba(255,255,255,.85)';let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;for(let i=0;i<64;i++){const e=i%2?rnd()*(PX-6)+8:W-8-rnd()*(PX-6),z=2+rnd()*4;g.beginPath();g.arc(e,30+rnd()*(H-60),z,0,7);g.fill()}for(let i=0;i<16;i++){g.beginPath();g.arc(q0+qs+20+rnd()*(R-q0-qs),PB+30+rnd()*26,2+rnd()*3,0,7);g.fill()}}
+    return y+316};
+  c.width=W;c.height=8;const H=Math.ceil(paint(4000));c.height=H;paint(H);return c}
+function picFile(tk){const u=tkPic(tk).toDataURL('image/png'),b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return {u,f:new File([a],'wanzi-'+tk.id+'.png',{type:'image/png'})}}
+// —— 发 ——
+const finger=()=>matchMedia('(pointer:coarse)').matches;
+async function sendPic(tk){sfx.tap();buzz(8);let P;try{P=picFile(tk)}catch(e){toast('照片画不出来，用「发文字」吧');return}
+  if(finger()&&navigator.canShare&&navigator.canShare({files:[P.f]}))try{await navigator.share({files:[P.f]});return}catch(e){if(e&&e.name==='AbortError')return}
+  picSheet(P)}
+// 没有分享功能的浏览器（微信、脸书里面开的，还有电脑）：把照片放大给他，按住就能发、能存
+function picSheet(P){const pc=!finger(),b=(t,f,c)=>h('button.btn.'+c,{type:'button',onclick:f},t),save=()=>{sfx.tap();const a=h('a',{href:P.u,download:P.f.name});document.body.append(a);a.click();a.remove();toast('存好了')},
+    copy=async()=>{sfx.tap();try{await navigator.clipboard.write([new ClipboardItem({'image/png':P.f})]);toast('照片复制好了，去 WhatsApp 贴上')}catch(e){toast('这个浏览器不能复制，用「存照片」')}};
+  const close=sheet([h('img.tkp',{src:P.u,alt:'票的照片'}),h('p.demo',pc?'复制以后，去 WhatsApp、微信贴上就发出去了':'按住照片，就可以发给朋友，或者存起来'),h('div.acts',pc?[b('复制照片',copy,'pri'),b('存照片',save,'sec'),b('关掉',()=>{sfx.tap();close()},'sec')]:[b('好了',()=>{sfx.tap();close()},'pri'),b('存照片',save,'sec')])],{cls:'mid.tkv'})}
+function oldCopy(t){const e=h('textarea',{readonly:true});e.value=t;e.style.cssText='position:fixed;left:0;top:0;opacity:0';document.body.append(e);e.select();e.setSelectionRange(0,t.length);let ok=false;try{ok=document.execCommand('copy')}catch(x){}e.remove();return ok}
+async function sendText(tk){sfx.tap();buzz(8);const t=tkText(tk);let p;try{p=navigator.clipboard.writeText(t).then(()=>true,()=>oldCopy(t))}catch(e){p=Promise.resolve(oldCopy(t))}      // 先复制好：微信不在分享名单里，就用贴的
+  if(finger()&&navigator.share)try{await navigator.share({text:t});return}catch(e){}
+  toast(await p?'文字复制好了，去 WhatsApp、微信贴上':'复制不到，用「发照片」吧')}
+const shareEl=tk=>h('div.acts.shr',[['发照片',ICS.pic,sendPic],['发文字',ICS.txt,sendText]].map(([t,i,f])=>h('button.btn.sec',{type:'button',onclick:()=>f(tk)},[ic(i),t])));
 // 千字图 · 万字图：打字找号码。资料档另外放（data/dict.js），还没有就老实讲。
 let qz={book:'wzt',q:''};
 const BOOKS=[['wzt','万字图','0000–9999'],['gym','观音千字图','000–999'],['tpk','大伯公千字图','000–999']];
@@ -876,7 +1021,7 @@ VIEWS.bet=v=>{const tab=curSub==='quick'||(!curSub&&S.q)?'quick':'today';v.class
 setInterval(()=>{if(!document.hidden){mkSettle();showNext()}},5000);
 let keyHandler=null;
 // 开机
-load();
+load();readShared();
 addEventListener('hashchange',go);
 document.addEventListener('touchstart',()=>{},{passive:true});       // iPhone 上按钮按下去才会有反应
 $('#snd').addEventListener('click',()=>{S.snd=S.snd?0:1;save();sndUI();sfx.tap()});
@@ -885,9 +1030,9 @@ const sndUI=()=>{const b=$('#snd');b.classList.toggle('off',!S.snd);b.setAttribu
 sndUI();bigUI();
 $('#fx').addEventListener('click',()=>{S.fest=S.fest===0?1:0;save();festUI();S.fest?sfx.sleigh():sfx.tap()});
 const gave=gift(),fresh0=settle();coinUI();
-function afterGate(){if(gave)toast('今天的 '+fmt(gave)+' 金币送到了',1);askReveal(fresh0);mkSettle()}
+function afterGate(){if(gave)toast('今天的 '+fmt(gave)+' 金币送到了',1);askReveal(fresh0);mkSettle();if(sayNext&&curView==='pick')redraw()}
 go();festUI();S.ok?afterGate():gate();
-if(TQ){window.__names=Object.keys(sfx);window.__play=n=>sfx[n]&&(n==='ball'||n==='last'||n==='stop'?sfx[n](2):sfx[n]());window.__wz={get S(){return S},settle,reveal,sumUp,askReveal,trial,winOf,drawOf,coins,LV,SNOW,festAt,drawQs,btcQs,wxQs,mkSettle,newData,showNext,DQ,pct,mkOut}}   // 只在本机测试用
+if(TQ){window.__names=Object.keys(sfx);window.__play=n=>sfx[n]&&(n==='ball'||n==='last'||n==='stop'?sfx[n](2):sfx[n]());window.__wz={get S(){return S},picFile,tkText,tkLink,dayMap,settle,reveal,sumUp,askReveal,trial,winOf,drawOf,coins,LV,SNOW,festAt,drawQs,btcQs,wxQs,mkSettle,newData,showNext,DQ,pct,mkOut}}   // 只在本机测试用
 // 键盘：有弹出层就给弹出层，没有就给写单机
 document.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;const tg=e.target.tagName,inp=/^(INPUT|TEXTAREA|SELECT)$/.test(tg),top=sheets[sheets.length-1];
