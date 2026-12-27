@@ -561,9 +561,11 @@ function tierSheet(){if(busy)return;sfx.tap();const box=h('div.dyb');
       h('button.dwk'+(all?'.on':''),{type:'button','aria-pressed':all?'true':'false',onclick:()=>set(all?'1':XT,4,!all)},[h('i.dck'),h('b','五种都买'),h('span','价钱乘 5')]),
       h('p.dyt',pk.x?['每种 '+fmt(pk.x)+'，买 '+pk.xt.length+' 种，一家 ',h('b',fmt(xN(pk)*(pk.box==='B'?boxK(pk.n)||1:1))),' 金币']:['买几种，价钱就乘几。开在没买的奖，不算中。']))};
   draw();const close=sheet([h('h2','Super A 买哪种奖？'),box,h('button.btn.pri.wide',{type:'button',onclick:()=>{sfx.tap();close()}},'好了')],{cls:'dys',key:e=>{if(e.key==='Enter'){close();e.preventDefault()}}})}
+// 键盘最上面一排：直接跳去大、小、A、C、Super A 那一格。已经在 Super A 再按一次，就选买哪种奖
+function superA(){if(busy)return;if(!can('x')){bad('三个字只能买 A、C');return}if(pk.f==='x')tierSheet();else setF('x')}
 // —— 画面 ——
 // 正在写的那行、下面的话、几颗键的灯
-function lcdUI(){if(!ui)return;clearTimeout(sayT);const l=lineNow(),o=nowOps(),ed=pk.i>=0;
+function lcdUI(){if(!ui)return;clearTimeout(sayT);AM.forEach(f=>{const b=ui.keys['f'+f];if(b){b.classList.toggle('cur',pk.f===f);b.classList.toggle('off',!can(f))}});ui.xs.textContent=pk.xt===XT?'五种全买':pk.xt.length>1?'买 '+pk.xt.length+' 种':XC[pk.xt]+' '+TIER[pk.xt];const l=lineNow(),o=nowOps(),ed=pk.i>=0;
   ui.o.replaceChildren(...ltr(o));ui.now.classList.toggle('w',!!(pk.n||amts(pk)));
   FS.forEach(f=>{const e=ui.f[f],on=pk.f===f,ok=can(f);e.classList.toggle('on',on);e.classList.toggle('na',!ok);e.setAttribute('aria-pressed',on?'true':'false');
     const val=f==='n'?pk.n:ok&&pk[f]?String(pk[f]):'';e.setAttribute('aria-label',FN[f]+' '+(val||'空'));e.lastChild.innerHTML=lcdNum(val,f==='n'?4:3,f!=='n',on&&(f==='n'?!pk.fresh||!pk.n:!val))});
@@ -596,7 +598,7 @@ const kc=t=>h('kbd',{'aria-hidden':'true'},t);                      // 电脑上
 const key=(k,cls,kids,f)=>{const b=h('button.k'+(cls?'.'+cls:''),{type:'button',onclick:f,onpointerdown:md},kids);ui.keys[k]=b;return b};
 VIEWS.pick=v=>{
   busy=0;ui={keys:{},f:{},op:{}};if(pk.i>=slip().length)backNew();
-  ui.hint=h('span');ui.bx=h('em');ui.tn=h('span');ui.td=h('p');ui.tt=h('b');ui.o=h('i.o');ui.ct=h('em');ui.tg=h('u');
+  ui.hint=h('span');ui.xs=h('small');ui.bx=h('em');ui.tn=h('span');ui.td=h('p');ui.tt=h('b');ui.o=h('i.o');ui.ct=h('em');ui.tg=h('u');
   const cell=f=>ui.f[f]=h('button.lc.'+f,{type:'button',onclick:()=>setF(f),onpointerdown:md},[f==='n'?ui.tg:null,h('div.dg')]);
   ui.now=h('div.rw.now',{role:'group','aria-label':'正在写的一行'},[ui.o,...FS.map(cell),ui.ct]);ui.g=h('div.g',{onscroll:()=>upHint()});
   ui.lh=h('button.lh',{type:'button',onclick:()=>{const f=ui.act;if(f){ui.act=null;f()}else if(pk.f==='x')tierSheet();else rateSheet()}},[ui.hint,ui.bx]);ui.hint.setAttribute('aria-live','polite');
@@ -607,7 +609,7 @@ VIEWS.pick=v=>{
     h('div.mops',{role:'group','aria-label':'这一行买哪几家，这张单买哪几天'},OPS.map(o=>ui.op[o[0]]=h('button.'+o[0],{type:'button','aria-label':o[1],onclick:()=>togOp(o[0]),onpointerdown:md},[h('i.led'),lg(o[0]),h('span',o[1])])).concat(ui.dk)),
     ui.lcd,
     h('div.lip',[h('div.tot2',[ui.tn,h('div',[ui.tt,h('span','金币')]),ui.td]),h('button.tb',{type:'button',onclick:()=>{sfx.tap();mineSheet()}},[ic(IC.tk),h('span','我的票'),nT?h('em',S.picks.filter(k=>!k.done).length||nT):null]),ui.pr]),
-    h('div.keys',[D(1),D(2),D(3),key('box','fn.tg',[h('i.led'),h('span','套 Box'),kc('*')],()=>togBox('B')),key('del','fn',ic('<path d="M9 5h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H9l-6-7z"/><path d="m11.5 9.5 5 5M16.5 9.5l-5 5"/>'),del),
+    h('div.keys',[...[['b','大','B'],['s','小','S'],['a','A','A'],['c','C','C']].map(a=>key('f'+a[0],'fn.fk',[a[1],kc(a[2])],()=>setF(a[0]))),key('fx','fn.fk.sa',[h('b','Super A'),ui.xs,kc('F')],superA),D(1),D(2),D(3),key('box','fn.tg',[h('i.led'),h('span','套 Box'),kc('*')],()=>togBox('B')),key('del','fn',ic('<path d="M9 5h10a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H9l-6-7z"/><path d="m11.5 9.5 5 5M16.5 9.5l-5 5"/>'),del),
       D(4),D(5),D(6),key('ibox','fn.tg',[h('i.led'),h('span','iBox'),kc('**')],()=>togBox('I')),key('next','fn',['下一格',kc('空格')],()=>step(1)),D(7),D(8),D(9),key('same','same',[h('i.led'),h('b','同上'),ui.samec,kc('=')],same),key('add','add',[ui.addt,ui.addc,kc('Enter')],nextRow),
       key('rnd','fn','随机',lucky),D(0),key('clr','fn',['清掉',kc('Esc')],wipe)])]);
   ui.keys.del.setAttribute('aria-label','删一个字');
@@ -615,7 +617,7 @@ VIEWS.pick=v=>{
   v.append(h('div.wlw',h('aside.card.wl',[h('h2','赔率和玩法'),rateEl()])),h('div.desk',ui.mc),h('aside.wr',WIDE.matches?[h('section.card',[h('h2','我的票'),ui.mine]),h('section.card',[h('h2','上一期'),h('p.dim','按号码，就写进机器里'),lastEl()])]:[]));
   if(WIDE.matches)mineUI();if(rowRO){rowRO.disconnect();rowRO.observe(ui.g)}fitRows();lcdUI();tabUI();if(sayNext&&S.ok){say(sayNext);sayNext=''}if(curSub==='mine'&&!WIDE.matches)mineSheet();
   keyHandler=e=>{const k=e.key,K=k.toLowerCase();if(/^\d$/.test(k)){flash(+k);press(+k)}else if(k==='Backspace'||k==='Delete'){flash('del');del()}else if(k==='Enter'||k==='+'){flash('add');nextRow()}else if(k==='='||k==='.'){flash('same');same()}else if(k==='ArrowUp')upDown(-1);else if(k==='ArrowDown')upDown(1)
-    else if(k===' '||k==='Tab'&&!e.shiftKey||k==='ArrowRight'){flash('next');step(1)}else if(k==='Tab'||k==='ArrowLeft')step(-1);else if(k==='Escape'){flash('clr');wipe()}else if(k==='*'){const t=pk.box==='B'&&pk.n.length!==3?'I':pk.box||'B';flash(t==='I'?'ibox':'box');togBox(t)}else if(K==='x'){flash('box');togBox('B')}else if(K==='i'||k==='/'){flash('ibox');togBox('I')}else if(K==='p')printTicket();else if(K==='w')setWeek();else if(K==='f')setF('x');else if('bsacn'.includes(K)&&K.length===1)setF(K);else return;e.preventDefault()};
+    else if(k===' '||k==='Tab'&&!e.shiftKey||k==='ArrowRight'){flash('next');step(1)}else if(k==='Tab'||k==='ArrowLeft')step(-1);else if(k==='Escape'){flash('clr');wipe()}else if(k==='*'){const t=pk.box==='B'&&pk.n.length!==3?'I':pk.box||'B';flash(t==='I'?'ibox':'box');togBox(t)}else if(K==='x'){flash('box');togBox('B')}else if(K==='i'||k==='/'){flash('ibox');togBox('I')}else if(K==='p')printTicket();else if(K==='w')setWeek();else if(K==='f'){flash('fx');superA()}else if('bsacn'.includes(K)&&K.length===1)setF(K);else return;e.preventDefault()};
 };
 WIDE.addEventListener('change',()=>{if(curView==='pick')redraw()});
 const rateSheet=()=>{sfx.tap();sheet([h('h2','赔率和玩法'),rateEl()])};
