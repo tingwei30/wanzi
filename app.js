@@ -68,7 +68,7 @@ const RATE={B:{1:2500,2:1000,3:500,S:180,C:60},S:{1:3500,2:2000,3:1000}};
 // 三个字：A 只看头奖后面三个字，C 看头奖、二奖、三奖后面三个字（赔率照 站主 给的表）
 const RATE3={a:800,c:266.66};
 // Super A（4A）：四个字，五种奖分开买，买哪一种就只看哪一种（站主 给的表：A1 A2 A3 赔 7,250，D4 E4 赔 725）。一行里 x 是每种多少，xt 是买哪几种
-const RATE4={1:7250,2:7250,3:7250,S:725,C:725},XT='123SC',xN=l=>(l.x||0)*(l.xt||'1').length;
+const RATE4={1:7250,2:7250,3:7250,S:725,C:725},XT='123SC',XC={1:'4A',2:'4B',3:'4C',S:'4D',C:'4E'},xN=l=>(l.x||0)*(l.xt||'1').length;
 const TIER={1:'头奖',2:'二奖',3:'三奖',S:'特别奖',C:'安慰奖'};
 // iBox：1 金币包全部排列，奖金照官方表除开
 const IBOX={24:{B:{1:105,2:42,3:21,S:8,C:3},S:{1:146,2:84,3:42}},12:{B:{1:209,2:84,3:42,S:15,C:5},S:{1:292,2:167,3:84}},
@@ -95,7 +95,9 @@ function winOf(l,dr){const R={w:0,hits:[]};if(!dr)return R;
   R.w=Math.floor(R.w+1e-6);return R}
 const topHit=hits=>hits.slice().sort((a,b)=>b.w-a.w)[0]||null;
 const betName=x=>(x.bet==='b'?'大 · ':x.bet==='s'?'小 · ':'')+hitName(x);
-const hitName=x=>x.bet==='a'?'A · 头奖三个字':x.bet==='c'?'C · '+TIER[x.t]+'三个字':x.bet==='x'?'4A · '+TIER[x.t]:TIER[x.t];
+const hitName=x=>x.bet==='a'?'A · 头奖三个字':x.bet==='c'?'C · '+TIER[x.t]+'三个字':x.bet==='x'?XC[x.t]+' · '+TIER[x.t]:TIER[x.t];
+// 照他们单上的写法：4A5-4B5-4C5-4D5-4E5
+const xCode=l=>[...(l.xt||'1')].map(t=>XC[t]+l.x).join('-');
 const xName=t=>t===XT?'五种奖':t==='123'?'头二三奖':t.length===1?TIER[t]:[...t].map(k=>({1:'头',2:'二',3:'三',S:'特',C:'安'})[k]).join('')+'奖';
 // 电脑随机开一期（只给「试开」看样子用）
 function randDraw(op,d){const u=new Set();while(u.size<23)u.add(String(fair(1e4)).padStart(4,'0'));const a=[...u];return {d,op,no:'',p:a.slice(0,3),s:a.slice(3,13),c:a.slice(13)}}
@@ -435,7 +437,7 @@ void main(){vec2 fc=gl_FragCoord.xy;vec3 d=dir(fc);vec4 s=texelFetch(T,ivec2(fc)
 // 写单机：屏幕是一张大表，一行一个号码。号码 → 大 小 A C 4A → 下一行 … 写完一次过打票。
 const MAXAMT=999,MAXLINE=30,MAXTK=200;
 const FS=['n','b','s','a','c','x'],AM=['b','s','a','c','x'],FN={n:'号码',b:'大',s:'小',a:'A',c:'C',x:'4A'};
-const amTxt=(l,f)=>FN[f]+(f==='x'?' ':'')+l[f]+(f==='x'&&l.xt!=='1'?'（'+xName(l.xt)+'）':'');
+const xNote=l=>xCode(l)+'（'+xName(l.xt)+'）',xTag=t=>t.length===1?XC[t]:'×'+t.length,amTxt=(l,f)=>f!=='x'?FN[f]+l[f]:l.xt==='1'?xCode(l):xNote(l);
 const PK0=()=>({n:'',b:0,s:0,a:0,c:0,x:0,xt:'1',box:'',o:'',f:'n',fresh:1,i:-1});   // i：正在改第几行，-1 是最下面新的一行
 let pk=PK0(),draft=null,auto=0,busy=0,ui=null;                            // draft：写到一半跑去改别行，先放着。auto：「同上」一直开着
 const slip=()=>S.slip,selOps=()=>S.ops.join(''),nowOps=()=>pk.i<0?selOps():pk.o;
@@ -555,7 +557,7 @@ function daySheet(){if(busy)return;sfx.tap();const box=h('div.dyb');
 function tierSheet(){if(busy)return;sfx.tap();const box=h('div.dyb');
   const draw=()=>{const all=pk.xt===XT,set=(t,i,v)=>{pk.xt=[...XT].filter(k=>t.includes(k)).join('');sfx.led(i,v);buzz(8);draw();lcdUI()};
     box.replaceChildren(h('ul.dyl',[...XT].map((k,i)=>{const v=pk.xt.includes(k);return h('li',h('button.dy'+(v?'.on':''),{type:'button','aria-pressed':v?'true':'false',onclick:()=>{if(v&&pk.xt.length===1){sfx.err();buzz([20,40,20]);toast('至少买一种');return}set(v?pk.xt.replace(k,''):pk.xt+k,i,!v)}},
-        [h('i.dck'),h('span.dnm',h('b',TIER[k])),h('span.xp',['1 赔 ',h('b',fmt(RATE4[k]))])]))})),
+        [h('i.dck'),h('span.dnm',h('b',XC[k]+' '+TIER[k])),h('span.xp',['1 赔 ',h('b',fmt(RATE4[k]))])]))})),
       h('button.dwk'+(all?'.on':''),{type:'button','aria-pressed':all?'true':'false',onclick:()=>set(all?'1':XT,4,!all)},[h('i.dck'),h('b','五种都买'),h('span','价钱乘 5')]),
       h('p.dyt',pk.x?['每种 '+fmt(pk.x)+'，买 '+pk.xt.length+' 种，一家 ',h('b',fmt(xN(pk)*(pk.box==='B'?boxK(pk.n)||1:1))),' 金币']:['买几种，价钱就乘几。开在没买的奖，不算中。']))};
   draw();const close=sheet([h('h2','Super A 买哪种奖？'),box,h('button.btn.pri.wide',{type:'button',onclick:()=>{sfx.tap();close()}},'好了')],{cls:'dys',key:e=>{if(e.key==='Enter'){close();e.preventDefault()}}})}
@@ -572,7 +574,7 @@ function lcdUI(){if(!ui)return;clearTimeout(sayT);const l=lineNow(),o=nowOps(),e
   OPS.forEach(x=>{const on=o.includes(x[0]),e=ui.op[x[0]];e.classList.toggle('on',on);e.setAttribute('aria-pressed',on?'true':'false')});
   // 同上键：写着会抄什么
   const R=like(pk.n).map(r=>pk.n.length>2?fit(r):r).filter(amts),K=ui.keys.same,has=!!S.last&&(ed?pk.i>0:R.length>0);K.classList.toggle('has',has);K.classList.toggle('rdy',!ed&&R.length>0&&pk.n.length>2);K.classList.toggle('lit',!!auto);K.setAttribute('aria-pressed',auto?'true':'false');
-  const bit=(r,F)=>F.filter(f=>r[f]).map(f=>h('i',f==='x'?'4A '+r.x+(r.xt!=='1'?'×'+r.xt.length:''):FN[f]+r[f])),row=r=>{const t=r.box==='B'?'套':r.box==='I'?'iBox':'';const P=bit(r,['b','s']),Q=bit(r,['a','c']);return (!t?[P,Q]:P.length+Q.length<3?[[h('i',t),...P,...Q]]:[[h('i',t),...P],Q]).concat([bit(r,['x'])]).filter(g=>g.length)},G=R.map(row),Z=G.slice(1).flat();      // 最多三行，键不会撑大
+  const bit=(r,F)=>F.filter(f=>r[f]).map(f=>h('i',f==='x'?'4A '+r.x+(r.xt!=='1'?xTag(r.xt):''):FN[f]+r[f])),row=r=>{const t=r.box==='B'?'套':r.box==='I'?'iBox':'';const P=bit(r,['b','s']),Q=bit(r,['a','c']);return (!t?[P,Q]:P.length+Q.length<3?[[h('i',t),...P,...Q]]:[[h('i',t),...P],Q]).concat([bit(r,['x'])]).filter(g=>g.length)},G=R.map(row),Z=G.slice(1).flat();      // 最多三行，键不会撑大
   ui.samec.replaceChildren(...(ed?[h('span',h('i',pk.i>0?'抄上面那行':'上面没有'))]:R.length?G[0].concat(G[0].length+Z.length<4?Z:[[h('i','还有 '+(R.length-1)+' 行')]]).map(g=>h('span',g)):[h('span',h('i',S.last?'没有 A、C':'先写一行'))]));
   ui.keys.add.classList.toggle('rdy',c>0);ui.addt.textContent=ed?'好了':'下一行';ui.addc.textContent=c?'这行 '+short(c):'写好就按';
   const t=slipTotal(L,D);ui.tn.textContent=L.length?L.length+' 行':'';ui.td.textContent=whenTxt(D);ui.tt.textContent=fmt(t);ui.pr.disabled=!L.length&&!pk.n;ui.pr.classList.toggle('rdy',!!L.length)}
@@ -585,7 +587,7 @@ function showNow(){if(pk.i<0)ui.g.scrollTop=ui.g.scrollHeight;else{const t=ui.no
 const ltr=o=>o.length>4?[o.slice(0,3),h('wbr'),o.slice(3)]:[o];
 // 整张表。nw：刚加了几行，闪一下
 function tabUI(nw){if(!ui)return;const L=slip(),D=dayMap(),row=(l,i)=>h('button.rw'+(nw&&i>=L.length-nw?'.nw':''),{type:'button','aria-label':'改 '+(l.box?boxName(l)+' ':'')+l.n,onpointerdown:md,onclick:e=>{const c=e.target.closest('[data-f]');goRow(i,c?c.dataset.f:'n')}},
-    [h('i.o',ltr(l.o)),h('b',{'data-f':'n'},[l.box?h('u',l.box==='B'?'套':'iBox'):null,l.n]),...AM.map(f=>h('span'+(l[f]?'':'.z'),{'data-f':f},l[f]?f==='x'&&l.xt!=='1'?[String(l.x),h('small','×'+l.xt.length)]:String(l[f]):'·')),h('em',short(rowCost(l,D)))]);
+    [h('i.o',ltr(l.o)),h('b',{'data-f':'n'},[l.box?h('u',l.box==='B'?'套':'iBox'):null,l.n]),...AM.map(f=>h('span'+(l[f]?'':'.z'),{'data-f':f},l[f]?f==='x'&&l.xt!=='1'?[String(l.x),h('small',xTag(l.xt))]:String(l[f]):'·')),h('em',short(rowCost(l,D)))]);
   const A=L.map((l,i)=>i===pk.i?ui.now:row(l,i));if(pk.i<0)A.push(ui.now);else A.push(h('button.rw.plus',{type:'button',onclick:goNew},draft?'继续写 '+(draft.n||'新的一行'):'＋ 新的一行'));
   if(!L.length&&lastTk())A.push(h('button.rw.ag',{type:'button',onclick:()=>writeAgain(lastTk())},[ic(IC.again),'照上一张再写（'+lastTk().lines.length+' 行）']));
   ui.g.replaceChildren(...A);showNow()}
@@ -624,7 +626,7 @@ function rateEl(){const T=(hd,rows)=>h('table.rt',[h('thead',h('tr',hd.map(x=>h(
   return h('div.rates',[h('p.demo','写 1 金币，中了拿回多少金币'),
     T(['','头奖','二奖','三奖','特别','安慰'],[[['大',h('small','四个字')],f(2500),f(1000),f(500),180,60],[['小',h('small','四个字')],f(3500),f(2000),f(1000),'-','-'],[['A',h('small','三个字')],800,'-','-','-','-'],[['C',h('small','三个字')],'266.66','266.66','266.66','-','-'],[['4A',h('small','四个字')],f(7250),f(7250),f(7250),725,725]]),
     h('dl.how2',[h('dt','大'),h('dd','23 个奖都算，最容易中。'),h('dt','小'),h('dd','只算头奖、二奖、三奖，赔多一点。'),h('dt','A'),h('dd','头奖后面三个字。开 1399，399 就中。'),h('dt','C'),h('dd','头奖、二奖、三奖都看，中一个赔一次。'),
-      h('dt','4A'),h('dd','也叫 Super A。四个字，五种奖分开买：买头奖就只看头奖，买几种价钱就乘几。没有选就是买头奖。'),
+      h('dt','4A'),h('dd','也叫 Super A。四个字，五种奖分开买：4A 头奖、4B 二奖、4C 三奖、4D 特别奖、4E 安慰奖。买几种，价钱就乘几。没有选就是买 4A 头奖。'),
       h('dt','套'),h('dd','号码的每一种排列都买，中哪一种都赔足。1399 有 12 种，价钱就是 12 倍。'),h('dt','iBox'),h('dd','价钱不变，全部排列包在一起，奖金照下面的表除开。A、C、4A 还是照写的号码算。'),h('dt','哪天'),h('dd','平常买下一期。按「哪天」可以一次买整个礼拜，或者自己选几天，买几天就乘几天。')]),
     T(['iBox 大','头奖','二奖','三奖','特别','安慰'],[24,12,6,4].map(k=>[k+' 排列',...['1','2','3','S','C'].map(t=>IBOX[k].B[t])])),
     T(['iBox 小','头奖','二奖','三奖'],[24,12,6,4].map(k=>[k+' 排列',...['1','2','3'].map(t=>IBOX[k].S[t])])),
@@ -645,7 +647,7 @@ function ticketEl(tk){const mx=mixed(tk),hr=i=>tkHits(tk,i),G=byDate(legs(tk)),m
     h('ul.tkd'+(many?tg?'.n.t3':'.n':''),G.map((g,i)=>{const w=TG[i];return h('li',[h('span',g.ops.map(op=>badge(op,1))),h('b',many?dm(g.d)+'（'+wk1(g.d)+'）':dWk(g.d)),tg?h('em'+(w[0]==='+'?'.gain':''),w):null])})),
     h('table.tkt'+(AX?'.x5':''),[h('thead',h('tr',['号码',...F2.map(f=>FN[f]),'金币'].map(x=>h('th',x)))),
       h('tbody',tk.lines.flatMap((l,i)=>[mx&&(!i||opsOf(l,tk)!==opsOf(tk.lines[i-1],tk))?h('tr.og',h('td',{colspan:NC},[...opsOf(l,tk)].map(op=>badge(op,1)))):null,h('tr',[h('td',[l.n,l.box?h('i',boxName(l)):null]),...F2.map(f=>h('td'+(l[f]?'':'.z'),l[f]||'·')),h('td',fmt(tkRow(l,tk)))]),
-        l.x&&l.xt!=='1'?h('tr.xr',h('td',{colspan:NC},'4A 买'+[...l.xt].map(t=>TIER[t]).join('、'))):null,...hr(i).map(x=>h('tr.hr',h('td',{colspan:NC},h('div',[h('span',(many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:'')),h('b','+'+fmt2(x.w))]))))]))]),
+        l.x&&l.xt!=='1'?h('tr.xr',h('td',{colspan:NC},xNote(l))):null,...hr(i).map(x=>h('tr.hr',h('td',{colspan:NC},h('div',[h('span',(many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:'')),h('b','+'+fmt2(x.w))]))))]))]),
     h('div.tks',[h('span',rowsTxt(tk)),h('b',[fmt(tk.total),h('small',' 金币')])]),
     tk.done||tk.win?h('div.tks.rs',[h('span',tk.done?'开彩结果':'到现在'),h('b'+(tk.win?'.gain':'.loss'),tk.win?'中 +'+fmt(tk.win):'没中')]):null,
     h('div.tkf',[stampEl(tk),h('p',['票号 '+tk.id,h('br'),new Date(tk.t+MY).toISOString().slice(0,16).replace('T',' '),h('br'),'金币不能买、不能换钱。只是好玩，请不要拿来赌钱。'])])])}
@@ -659,7 +661,7 @@ async function printTicket(){if(busy||!ui)return;while(pk.n||pk.i>=0)if(!keepRow
   const ops=opsIn(L).filter(o=>D[o].length),U=ui,tk={id:(Math.floor(now()/1000)%1e8).toString(36).toUpperCase()+fair(1296).toString(36).toUpperCase().padStart(2,'0'),t:now(),ops,dates:Object.fromEntries(ops.map(o=>[o,D[o].length>1?D[o]:D[o][0]])),lines:L.map(l=>({...l,o:[...l.o].filter(o=>D[o].length).join('')})),total:tot};if(S.day==='w')tk.w=1;
   busy=1;S.slip=[];S.day='';S.coin-=tot;S.picks.push(tk);if(S.picks.length>MAXTK)S.picks=S.picks.slice(-MAXTK);save();coinUI(1);U.pr.classList.add('go');buzz([10,45,10,45,10,45,10,45,10]);let Y=0;
   if(!CALM()){const P=U.paper;P.replaceChildren(h('div.ph',[h('b','万字堂'),...byDate(legs(tk)).map((g,_,A)=>h('span',[h('em',g.ops.join(' ')),' '+(A.length>1?dm(g.d)+'（'+wk1(g.d)+'）':dWk(g.d))]))]),
-      h('ul.pl2',tk.lines.flatMap((l,i)=>[mixed(tk)&&(!i||l.o!==tk.lines[i-1].o)?h('li.og',[...l.o].join(' ')):null,h('li',[h('b',l.n),h('span.d',[l.box?h('i',boxName(l)):null,...AM.filter(f=>l[f]).map(f=>h('span',[FN[f]+(f==='x'?' ':''),h('em',l[f]),f==='x'&&l.xt!=='1'?' '+xName(l.xt):null]))]),h('span.ct',fmt(tkRow(l,tk)))])])),
+      h('ul.pl2',tk.lines.flatMap((l,i)=>[mixed(tk)&&(!i||l.o!==tk.lines[i-1].o)?h('li.og',[...l.o].join(' ')):null,h('li',[h('b',l.n),h('span.d',[l.box?h('i',boxName(l)):null,...AM.filter(f=>l[f]).map(f=>h('span',f==='x'?h('em',xCode(l)):[FN[f],h('em',l[f])]))]),h('span.ct',fmt(tkRow(l,tk)))])])),
       h('div.pf',[h('div',[h('span',rowsTxt(tk)),h('b',fmt(tot))]),h('p','票号 '+tk.id),h('p','免费票 · 只用金币')]));
     const H=P.offsetHeight,E='cubic-bezier(.3,.8,.3,1)';Y=Math.max(0,Math.round(Math.min(H+16,U.mc.offsetHeight*.66)-(U.mc.getBoundingClientRect().top-$('.top').getBoundingClientRect().bottom)));
     P.style.transform=`translateY(${H}px)`;U.mc.animate([{transform:'none'},{transform:`translateY(${Y}px)`}],{duration:320,easing:E,fill:'forwards'});await zz(200);
@@ -798,7 +800,7 @@ function tkPic(tk){const c=h('canvas'),g=c.getContext('2d'),cs=getComputedStyle(
       else T(dWk(q.d),R,y+8+s*.7,44,{w:600,al:'right'});y+=s+18});
     y+=14;dash(y);const AX=tk.lines.some(l=>l.x),F2=AX?AM:AM.slice(0,4),CX=AX?[R-510,R-423,R-336,R-249,R-162]:[R-468,R-368,R-268,R-168];F2.forEach((f,i)=>T(FN[f],CX[i],y+52,37,{col:DIM,al:'right'}));T('号码',L,y+52,37,{col:DIM});T('金币',R,y+52,37,{col:DIM,al:'right'});y+=74;dash(y);y+=12;
     let hn=0;tk.lines.forEach((l,i)=>{if(mx&&(!i||opsOf(l,tk)!==opsOf(tk.lines[i-1],tk))){[...opsOf(l,tk)].forEach((op,j)=>bdg(op,L+j*56,y+14,46));y+=62}
-      const n=T(l.n,L,y+66,62,{w:700,f:NF,sp:4});if(l.box)T(boxName(l),L+n+14,y+64,35,{w:600,col:RED});F2.forEach((f,j)=>T(l[f]||'·',CX[j],y+63,46,{w:l[f]?700:400,f:NF,al:'right',col:l[f]?INK:'#b9b6aa'}));T(fmt(tkRow(l,tk)),R,y+63,46,{w:700,f:NF,al:'right',max:AX?138:150});y+=90;if(l.x&&l.xt!=='1'){T('4A 买'+[...l.xt].map(t=>TIER[t]).join('、'),L,y+22,35,{col:DIM});y+=42}
+      const n=T(l.n,L,y+66,62,{w:700,f:NF,sp:4});if(l.box)T(boxName(l),L+n+14,y+64,35,{w:600,col:RED});F2.forEach((f,j)=>T(l[f]||'·',CX[j],y+63,46,{w:l[f]?700:400,f:NF,al:'right',col:l[f]?INK:'#b9b6aa'}));T(fmt(tkRow(l,tk)),R,y+63,46,{w:700,f:NF,al:'right',max:AX?138:150});y+=90;if(l.x&&l.xt!=='1'){T(xNote(l),L,y+22,35,{col:DIM});y+=42}
       tkHits(tk,i).forEach(x=>{if(hn++>39)return;RR(L,y,R-L,60,12);g.fillStyle='#fdeceb';g.fill();T((many?dm(x.d)+' ':'')+opName(x.op)+' '+betName(x)+(x.n!==l.n?' '+x.n:''),L+22,y+42,35,{col:'#8c1218',max:560});T('+'+fmt2(x.w),R-22,y+43,40,{w:700,f:NF,al:'right',col:RED,max:250});y+=70})});
     y+=12;dash(y);y+=88;T(rowsTxt(tk),L,y-4,44,{col:INK,max:430});T('金币',R,y-3,40,{al:'right'});T(fmt(tk.total),R-94,y,74,{w:700,f:NF,al:'right',max:340});
     if(tk.done||tk.win){y+=76;T(tk.done?'开彩结果':'到现在',L,y-2,44);T(tk.win?'中 +'+fmt(tk.win):'没中',R,y,tk.win?70:50,{w:700,f:tk.win?NF+','+ZF:ZF,al:'right',col:tk.win?RED:DIM,max:520})}
