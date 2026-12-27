@@ -1096,7 +1096,7 @@ const sndUI=()=>{const b=$('#snd');b.classList.toggle('off',!S.snd);b.setAttribu
 sndUI();bigUI();
 $('#fx').addEventListener('click',()=>{S.fest=S.fest===0?1:0;save();festUI();S.fest?sfx.sleigh():sfx.tap()});
 const gave=gift(),fresh0=settle();coinUI();
-function afterGate(){if(gave)toast('今天的 '+fmt(gave)+' 金币送到了',1);askReveal(fresh0);mkSettle();if(sayNext&&curView==='pick')redraw()}
+function afterGate(){if(gave)toast('今天的 '+fmt(gave)+' 金币送到了',1);askReveal(fresh0);mkSettle();if((sayNext&&curView==='pick')||curView==='home'||curView==='stat')redraw()}
 go();festUI();S.ok?afterGate():gate();
 if(TQ){window.__names=Object.keys(sfx);window.__play=n=>sfx[n]&&(n==='ball'||n==='last'||n==='stop'?sfx[n](2):sfx[n]());window.__wz={get S(){return S},picFile,tkText,tkLink,dayMap,settle,reveal,sumUp,askReveal,trial,winOf,drawOf,coins,LV,SNOW,festAt,drawQs,btcQs,wxQs,QD,qzFind,dq,opQs,tailQs,altQs,AL,mkDay,mkSettle,newData,showNext,DQ,pct,mkOut}}   // 只在本机测试用
 // 键盘：有弹出层就给弹出层，没有就给写单机
